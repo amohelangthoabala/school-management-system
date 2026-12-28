@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import Field from '@/components/field';
 import NativeSelect from '@/components/native-select';
+import PhoneInput from '@/components/phone-input';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import type { Option } from '@/types';
@@ -60,13 +61,44 @@ export function AdmissionFields({
     values,
     options,
     errors,
+    folded = [],
+    foldedTitle = 'Already answered',
 }: {
     fields: AdmissionField[];
     values: Record<string, string>;
     options: Record<string, Option[]>;
     errors: Record<string, string | undefined>;
+    /**
+     * Questions answered earlier (on the start page): shown as a short
+     * summary that opens to change them. They stay in the form, so they
+     * are still sent.
+     */
+    folded?: string[];
+    foldedTitle?: string;
 }) {
     const [answers, setAnswers] = useState(values);
+    const render = (f: AdmissionField) => (
+        <AdmissionFieldInput
+            key={f.key}
+            field={
+                f.labels
+                    ? {
+                          ...f,
+                          label:
+                              f.labels.map[answers[f.labels.key] ?? ''] ??
+                              f.label,
+                      }
+                    : f
+            }
+            value={answers[f.key]}
+            options={options}
+            error={errors[f.key]}
+            onAnswer={(value) => setAnswers((a) => ({ ...a, [f.key]: value }))}
+        />
+    );
+    const showing = fields.filter((f) => shows(f, answers));
+    const foldedFields = showing.filter((f) => folded.includes(f.key));
+    const rest = showing.filter((f) => !folded.includes(f.key));
 
     return (
         <div
@@ -84,32 +116,71 @@ export function AdmissionFields({
                 }
             }}
         >
-            {fields
-                .filter((f) => shows(f, answers))
-                .map((f) => (
-                    <AdmissionFieldInput
-                        key={f.key}
-                        field={
-                            f.labels
-                                ? {
-                                      ...f,
-                                      label:
-                                          f.labels.map[
-                                              answers[f.labels.key] ?? ''
-                                          ] ?? f.label,
-                                  }
-                                : f
-                        }
-                        value={answers[f.key]}
-                        options={options}
-                        error={errors[f.key]}
-                        onAnswer={(value) =>
-                            setAnswers((a) => ({ ...a, [f.key]: value }))
-                        }
-                    />
-                ))}
+            {foldedFields.length > 0 && (
+                <details
+                    open={foldedFields.some((f) => errors[f.key])}
+                    className="group rounded-xl border border-border bg-muted/40 sm:col-span-2"
+                >
+                    <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 text-sm">
+                        <span className="min-w-0 flex-1">
+                            <span className="block font-medium">
+                                {foldedTitle}
+                            </span>
+                            <span className="block truncate text-muted-foreground">
+                                {foldedFields
+                                    .map((f) =>
+                                        answerText(f, answers[f.key], options),
+                                    )
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                            </span>
+                        </span>
+                        <span className="shrink-0 font-medium text-primary group-open:hidden">
+                            Change
+                        </span>
+                        <span className="hidden shrink-0 font-medium text-primary group-open:inline">
+                            Done
+                        </span>
+                    </summary>
+                    <div className="grid gap-4 border-t border-border p-4 sm:grid-cols-2">
+                        {foldedFields.map(render)}
+                    </div>
+                </details>
+            )}
+            {rest.map(render)}
         </div>
     );
+}
+
+/** An answer in words, for the folded summary. */
+function answerText(
+    f: AdmissionField,
+    value: string | undefined,
+    options: Record<string, Option[]>,
+): string {
+    if (!value) {
+        return '';
+    }
+
+    const list = options[f.options ?? ''] ?? [];
+    const label = (v: string) => list.find((o) => o.value === v)?.label ?? v;
+
+    switch (f.type) {
+        case 'yesno':
+            return (
+                f.answers?.[value as 'yes' | 'no'] ??
+                (value === 'yes' ? 'Yes' : 'No')
+            );
+        case 'select':
+        case 'radio':
+            return label(value);
+        case 'checks':
+            return value.split(',').map(label).join(', ');
+        case 'phone':
+            return value.startsWith('+') ? value : `+266 ${value}`;
+        default:
+            return value;
+    }
 }
 
 export type AdmissionStep = {
@@ -203,6 +274,9 @@ export default function AdmissionFieldInput({
                 </div>
             );
             break;
+        case 'phone':
+            input = <PhoneInput {...common} />;
+            break;
         case 'checks':
             input = (
                 <Checks
@@ -218,20 +292,14 @@ export default function AdmissionFieldInput({
                 <Input
                     {...common}
                     type={
-                        f.type === 'phone'
-                            ? 'tel'
-                            : f.type === 'email'
-                              ? 'email'
-                              : f.type === 'date'
-                                ? 'date'
-                                : 'text'
+                        f.type === 'email'
+                            ? 'email'
+                            : f.type === 'date'
+                              ? 'date'
+                              : 'text'
                     }
-                    inputMode={f.type === 'phone' ? 'tel' : undefined}
-                    placeholder={
-                        f.placeholder ??
-                        (f.type === 'phone' ? '5812 3456' : undefined)
-                    }
-                    maxLength={f.type === 'phone' ? 20 : 150}
+                    placeholder={f.placeholder ?? undefined}
+                    maxLength={150}
                 />
             );
     }

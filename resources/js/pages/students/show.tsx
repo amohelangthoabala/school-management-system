@@ -19,6 +19,7 @@ import NativeSelect from '@/components/native-select';
 import { PageBody } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import PhoneInput from '@/components/phone-input';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { useClipboard } from '@/hooks/use-clipboard';
@@ -383,10 +384,9 @@ export default function ShowStudent({
                                             htmlFor="g-phone"
                                             error={e.phone}
                                         >
-                                            <Input
+                                            <PhoneInput
                                                 id="g-phone"
                                                 name="phone"
-                                                type="tel"
                                                 required
                                             />
                                         </Field>

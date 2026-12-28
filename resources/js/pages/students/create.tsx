@@ -9,6 +9,7 @@ import NativeSelect from '@/components/native-select';
 import PhotoPicker from '@/components/photo-picker';
 import PageHeader, { PageBody } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
+import PhoneInput from '@/components/phone-input';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { classes } from '@/routes/setup';
@@ -262,10 +263,9 @@ export default function CreateStudent({
                                                         ]
                                                     }
                                                 >
-                                                    <Input
+                                                    <PhoneInput
                                                         id={`g${key}-phone`}
                                                         name={`guardians[${i}][phone]`}
-                                                        type="tel"
                                                         required
                                                     />
                                                 </Field>

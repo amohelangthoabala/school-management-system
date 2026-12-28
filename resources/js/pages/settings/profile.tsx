@@ -4,6 +4,7 @@ import DeleteUser from '@/components/delete-user';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
+import PhoneInput from '@/components/phone-input';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { edit } from '@/routes/profile';
@@ -80,15 +81,13 @@ export default function Profile() {
                             <div className="grid gap-2">
                                 <Label htmlFor="phone">WhatsApp number</Label>
 
-                                <Input
+                                <PhoneInput
                                     id="phone"
-                                    type="tel"
                                     className="mt-1 block w-full"
                                     defaultValue={auth.user.phone}
                                     name="phone"
                                     required
                                     autoComplete="tel"
-                                    placeholder="WhatsApp number"
                                 />
 
                                 <InputError

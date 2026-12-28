@@ -22,6 +22,8 @@ type Props = {
     step: AdmissionStep;
     position: { index: number; total: number };
     previous: string | null;
+    lastToDo: boolean;
+    started: string[];
     values: Record<string, string>;
     options: Record<string, Option[]>;
 };
@@ -32,9 +34,45 @@ export default function ApplicationStep({
     step,
     position,
     previous,
+    lastToDo,
+    started,
     values,
     options,
 }: Props) {
+    const first = (name?: string) => (name ?? '').trim().split(/\s+/)[0];
+    const child = application.child_first_name;
+    const folded = step.fields
+        .filter((f) => started.includes(f.key) && (values[f.key] ?? '') !== '')
+        .map((f) => f.key);
+
+    // Speak to the parent, not about a form.
+    const heading =
+        step.key === 'parent' && values.guardian_name
+            ? {
+                  title: `Hello ${first(values.guardian_name)}`,
+                  text: 'Please fill in the rest of your details.',
+                  folded: 'Your details',
+              }
+            : step.key === 'second_parent' &&
+                values.has_second_parent === 'yes' &&
+                values.guardian2_name
+              ? {
+                    title: `Now a little about ${first(values.guardian2_name)}`,
+                    text: step.description,
+                    folded: `${first(values.guardian2_name)}’s details`,
+                }
+              : step.key === 'child'
+                ? {
+                      title: `Finishing ${child}’s details`,
+                      text: step.description,
+                      folded: `${child}’s name and grade`,
+                  }
+                : {
+                      title: step.title,
+                      text: step.description,
+                      folded: 'Already answered',
+                  };
+
     const intent = useRef<HTMLInputElement>(null);
     const args = [school.slug, application.token] as const;
 
@@ -82,11 +120,9 @@ export default function ApplicationStep({
                     </div>
 
                     <h1 className="mt-6 font-display text-3xl font-semibold tracking-tight">
-                        {step.title}
+                        {heading.title}
                     </h1>
-                    <p className="mt-1 text-muted-foreground">
-                        {step.description}
-                    </p>
+                    <p className="mt-1 text-muted-foreground">{heading.text}</p>
 
                     <Form
                         {...save.form([...args, step.key])}
@@ -113,6 +149,8 @@ export default function ApplicationStep({
                                             values={values}
                                             options={options}
                                             errors={e}
+                                            folded={folded}
+                                            foldedTitle={heading.folded}
                                         />
                                     </div>
                                     {Object.keys(e).length > 0 && (
@@ -159,7 +197,9 @@ export default function ApplicationStep({
                                             }}
                                         >
                                             {processing && <Spinner />}
-                                            Save and continue
+                                            {lastToDo
+                                                ? 'Save, then agree and send'
+                                                : 'Save and continue'}
                                             <ArrowRight />
                                         </Button>
                                     </div>

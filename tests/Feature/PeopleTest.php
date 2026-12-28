@@ -122,7 +122,7 @@ class PeopleTest extends TestCase
         $this->assertNotSame($guardians[0]->user_id, $guardians[1]->user_id);
         $this->assertSame('+26658123456', $guardians[1]->user->phone);
         $this->assertTrue($guardians[0]->user->hasRole('parent'));
-        $this->assertMatchesRegularExpression('/^palesa\d{4}$/', $guardians[0]->user->username);
+        $this->assertSame('palesam', $guardians[0]->user->username);
     }
 
     public function test_a_second_child_reuses_the_same_guardian(): void

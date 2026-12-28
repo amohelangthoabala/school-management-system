@@ -382,6 +382,10 @@ class ApplicationsTest extends TestCase
             $this->put($step($key), $answers[$key])->assertSessionHasNoErrors();
         }
 
+        // With every step done, the next stop is the declaration.
+        $this->put($step('emergency'), $answers['emergency'])
+            ->assertRedirect(route('schools.apply.show', [$this->school, $application->token]).'#send');
+
         $this->get(route('schools.apply.show', [$this->school, $application->token]))
             ->assertInertia(fn (Assert $page) => $page
                 ->where('steps', fn ($steps) => collect($steps)->every('done'))
@@ -420,6 +424,7 @@ class ApplicationsTest extends TestCase
                 ->where('applications.0.full_name', 'Lerato Mokoena')
                 ->where('applications.0.steps_done', 2)
                 ->where('applications.0.steps_total', 6)
+                ->where('applications.0.url', route('applications.show', $draft))
                 ->where('applications.0.link', route('schools.apply.show', [$this->school, $draft->token])));
 
         $response = $this->get(route('applications.remind', $draft));
@@ -429,6 +434,26 @@ class ApplicationsTest extends TestCase
 
         // Waiting applications don't show unfinished ones.
         $this->get(route('applications.index'))->assertInertia(fn (Assert $page) => $page->has('applications', 0));
+
+        // Each application opens on its own page, a draft with its answers so far.
+        $this->get(route('applications.show', $draft))
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('applications/show')
+                ->where('status', 'draft')
+                ->where('application.full_name', 'Lerato Mokoena')
+                ->where('application.answers', fn ($sections) => collect($sections)->contains('key', 'child')));
+    }
+
+    public function test_steps_fold_the_start_answers_and_start_with_the_schools_district(): void
+    {
+        $this->publish();
+        $this->school->update(['district' => 'leribe']);
+        $draft = $this->start();
+
+        $this->get(route('schools.apply.step', [$this->school, $draft->token, 'child']))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('values.district', 'leribe')
+                ->where('started', fn ($keys) => collect($keys)->contains('first_name') && collect($keys)->contains('guardian_phone')));
     }
 
     public function test_an_admin_admits_an_applicant_into_a_class(): void
@@ -533,6 +558,78 @@ class ApplicationsTest extends TestCase
         $this->withSession(['current_school_id' => $this->school->id]);
         $location = urldecode($this->actingAs($this->admin)->get(route('applications.tell', $application))->headers->get('Location'));
         $this->assertStringNotContainsString('/welcome/', $location);
+    }
+
+    public function test_the_application_link_lets_an_admitted_parent_sign_in(): void
+    {
+        $this->publish();
+        $application = $this->applyFully();
+        $show = route('schools.apply.show', [$this->school, $application->token]);
+
+        // Before a decision there's no account to offer.
+        $this->get($show)->assertInertia(fn (Assert $page) => $page->where('account', null));
+
+        $this->withSession(['current_school_id' => $this->school->id]);
+        $this->actingAs($this->admin)
+            ->put(route('applications.accept', $application), ['classroom_id' => $this->class->id, 'admission_number' => 'MPS-0042']);
+        auth()->logout();
+
+        $this->get($show)->assertInertia(fn (Assert $page) => $page
+            ->where('account.state', 'choose_password')
+            ->where('account.phone', '+26658123456'));
+
+        $student = Student::withoutGlobalScopes()->firstWhere('admission_number', 'MPS-0042');
+        $this->post(route('schools.apply.password', [$this->school, $application->token]), ['password' => 'Ntate-2027x', 'password_confirmation' => 'Ntate-2027x'])
+            ->assertRedirect(route('children.show', $student));
+
+        $parent = User::firstWhere('phone', '+26658123456');
+        $this->assertAuthenticatedAs($parent);
+        $this->get($show)->assertInertia(fn (Assert $page) => $page
+            ->where('account.state', 'signed_in')
+            ->where('account.child_url', route('children.show', $student)));
+
+        // Once they've signed in, the link can't change the password again.
+        auth()->logout();
+        $this->get($show)->assertInertia(fn (Assert $page) => $page->where('account.state', 'sign_in'));
+        $this->post(route('schools.apply.password', [$this->school, $application->token]), ['password' => 'Other-2027x', 'password_confirmation' => 'Other-2027x'])
+            ->assertForbidden();
+    }
+
+    public function test_a_teacher_whose_child_is_admitted_keeps_one_account(): void
+    {
+        $this->publish();
+        $this->inSchool($this->school);
+        $teacher = User::factory()->create(['name' => 'Mpho Mokoena', 'email' => 'mpho@example.com', 'phone' => '+26650000000']);
+        app(AddSchoolMember::class)->handle($teacher, ['teacher']);
+        app(CurrentSchool::class)->set(null);
+
+        $application = $this->start();
+        $answers = $this->answers();
+        // She gives her usual email (a different phone); the father uses the same family address.
+        $answers['parent']['guardian_email'] = 'MPHO@example.com';
+        $answers['second_parent']['guardian2_email'] = 'mpho@example.com';
+        foreach ($answers as $step => $stepAnswers) {
+            $this->put(route('schools.apply.save', [$this->school, $application->token, $step]), $stepAnswers)->assertSessionHasNoErrors();
+        }
+        $this->post(route('schools.apply.submit', [$this->school, $application->token]), ['agree' => '1', 'declaration_name' => 'Mpho Mokoena']);
+
+        $this->withSession(['current_school_id' => $this->school->id]);
+        $this->actingAs($this->admin)
+            ->put(route('applications.accept', $application), ['classroom_id' => $this->class->id, 'admission_number' => 'MPS-0042'])
+            ->assertSessionHasNoErrors();
+
+        $this->inSchool($this->school);
+        $guardians = Student::firstWhere('admission_number', 'MPS-0042')->guardians()->with('user')->get()->keyBy(fn ($g) => $g->pivot->relationship);
+
+        // The teacher is now a parent too, on the same login, still a member once.
+        $this->assertSame($teacher->id, $guardians['mother']->user_id);
+        $teacher->unsetRelation('roles');
+        $this->assertTrue($teacher->hasRole('teacher') && $teacher->hasRole('parent'));
+        $this->assertSame(1, $this->school->users()->whereKey($teacher->id)->count());
+
+        // A shared family email doesn't merge the father into her account.
+        $this->assertNotSame($teacher->id, $guardians['father']->user_id);
+        $this->assertNull($guardians['father']->user->email);
     }
 
     public function test_the_office_sends_a_parent_a_new_sign_in_link(): void
@@ -740,6 +837,15 @@ class ApplicationsTest extends TestCase
             ['label' => 'Documents received', 'value' => "Birth certificate\nLast report"],
             ['label' => 'Office notes', 'value' => 'Interview on Friday.'],
         ], $office['rows']);
+
+        // Accepted learners can still owe documents; asking keeps them accepted.
+        $this->put(route('applications.office', $application), ['documents_received' => ['Birth certificate']])->assertSessionHasNoErrors();
+        $this->get(route('applications.index', ['status' => 'accepted']))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('applications.0.documents_whatsapp_url', fn ($url) => str_contains(urldecode($url), 'is now a learner')
+                    && str_contains(urldecode($url), '• Last report')));
+        $this->put(route('applications.documents', $application))->assertSessionHasNoErrors();
+        $this->assertSame('accepted', $application->fresh()->status);
 
         $parent = User::factory()->create();
         app(AddSchoolMember::class)->handle($parent, ['parent']);

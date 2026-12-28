@@ -87,4 +87,20 @@ class RegistrationTest extends TestCase
         $response->assertSessionHasErrors('username');
         $this->assertGuest();
     }
+
+    public function test_usernames_are_suggested_and_checked_while_typing()
+    {
+        $check = fn (array $query) => $this->getJson(route('usernames.check', $query))->assertOk();
+
+        $check(['name' => 'Amohelang Thoabala'])
+            ->assertJsonPath('suggestions', ['amohelangt', 'amohelang', 'amohelang.thoabala']);
+
+        User::factory()->create(['username' => 'amohelangt']);
+
+        $check(['username' => 'AmohelangT', 'name' => 'Amohelang Thoabala'])
+            ->assertJsonPath('available', false)
+            ->assertJsonPath('suggestions.0', 'amohelang');
+        $check(['username' => 'amohelang'])->assertJsonPath('available', true);
+        $check(['username' => '5812'])->assertJsonPath('valid', false)->assertJsonPath('available', false);
+    }
 }

@@ -29,11 +29,21 @@ class SetupJourneyTest extends TestCase
         ];
     }
 
-    public function test_a_new_school_starts_at_the_calendar_step_with_suggestions(): void
+    public function test_a_new_school_starts_with_its_look_then_the_calendar(): void
     {
-        [, $admin] = $this->schoolWithAdmin();
+        [$school, $admin] = $this->schoolWithAdmin();
 
+        // First its name and colours; the dashboard offers them too.
         $this->actingAs($admin)->get(route('setup.journey'))
+            ->assertInertia(fn ($page) => $page->where('currentStep', 'school')->where('steps.0.done', false));
+        $this->get(route('dashboard'))->assertInertia(fn ($page) => $page->where('suggestLook', true));
+
+        // Saving it, even with Leseli's colours, moves on.
+        $this->post(route('setup.journey.school'), ['name' => $school->name, 'levels' => ['primary']])
+            ->assertSessionHasNoErrors();
+        $this->get(route('dashboard'))->assertInertia(fn ($page) => $page->where('suggestLook', false));
+
+        $this->get(route('setup.journey'))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('setup/journey')
@@ -88,7 +98,7 @@ class SetupJourneyTest extends TestCase
         $this->assertSame('FREN', Subject::where('name', 'French')->value('code'));
 
         $this->get(route('setup.journey'))->assertInertia(fn ($page) => $page
-            ->where('currentStep', 'teachers')
+            ->where('currentStep', 'school')
             ->where('steps.2.doneLabel', '3 grades, 6 classes'));
     }
 
@@ -155,7 +165,7 @@ class SetupJourneyTest extends TestCase
         [$school, $admin] = $this->schoolWithAdmin();
         $this->actingAs($admin);
 
-        foreach (['calendar', 'grades', 'subjects', 'teachers'] as $step) {
+        foreach (['school', 'calendar', 'grades', 'subjects', 'teachers'] as $step) {
             $this->post(route('setup.journey.skip'), ['step' => $step]);
             $this->assertNull($school->fresh()->setup_completed_at);
         }

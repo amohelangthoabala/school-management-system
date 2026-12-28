@@ -2,6 +2,7 @@ import Field from '@/components/field';
 import InputError from '@/components/input-error';
 import NativeSelect from '@/components/native-select';
 import PasswordInput from '@/components/password-input';
+import PhoneInput from '@/components/phone-input';
 import { Input } from '@/components/ui/input';
 import type { Option } from '@/types';
 
@@ -80,10 +81,9 @@ export function StaffDetailsFields({
                 />
             </Field>
             <Field label="WhatsApp number" htmlFor="phone" error={e.phone}>
-                <Input
+                <PhoneInput
                     id="phone"
                     name="phone"
-                    type="tel"
                     required
                     autoComplete="off"
                 />

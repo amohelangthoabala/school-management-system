@@ -1,5 +1,6 @@
 import { Form, Head, Link, router, usePage } from '@inertiajs/react';
 import { BadgeCheck, Phone } from 'lucide-react';
+import { useState } from 'react';
 import AppLogoIcon from '@/components/app-logo-icon';
 import Field from '@/components/field';
 import { EaselScene } from '@/components/illustrations';
@@ -7,6 +8,7 @@ import PasswordInput from '@/components/password-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
+import UsernameField from '@/components/username-field';
 import { home, logout } from '@/routes';
 import { accept, login } from '@/routes/invitations';
 
@@ -50,6 +52,7 @@ export default function AcceptInvitation({
     invitation,
 }: Props) {
     const { name } = usePage().props;
+    const [fullName, setFullName] = useState(invitation?.name ?? '');
 
     return (
         <>
@@ -214,22 +217,20 @@ export default function AcceptInvitation({
                                                                 ''
                                                             }
                                                             autoComplete="name"
+                                                            onChange={(e) =>
+                                                                setFullName(
+                                                                    e.target
+                                                                        .value,
+                                                                )
+                                                            }
                                                         />
                                                     </Field>
-                                                    <Field
+                                                    <UsernameField
                                                         label="Choose a username"
-                                                        htmlFor="username"
+                                                        fullName={fullName}
                                                         error={errors.username}
-                                                        hint="You'll sign in with this or your WhatsApp number."
-                                                    >
-                                                        <Input
-                                                            id="username"
-                                                            name="username"
-                                                            required
-                                                            autoCapitalize="none"
-                                                            autoComplete="username"
-                                                        />
-                                                    </Field>
+                                                        hint="You'll sign in with this or your phone number."
+                                                    />
                                                     <Field
                                                         label="Email"
                                                         htmlFor="email"

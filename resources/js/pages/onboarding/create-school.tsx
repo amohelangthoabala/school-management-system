@@ -11,6 +11,7 @@ import {
 import InputError from '@/components/input-error';
 import NativeSelect from '@/components/native-select';
 import { Button } from '@/components/ui/button';
+import PhoneInput from '@/components/phone-input';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
@@ -23,6 +24,7 @@ type Props = {
     defaults: { country: string; currency: string; timezone: string };
     timezones: string[];
     levelOptions: Option[];
+    districtOptions: Option[];
 };
 
 const levelArt: Record<string, typeof LittleLearnersArt> = {
@@ -148,6 +150,7 @@ export default function CreateSchool({
     defaults,
     timezones,
     levelOptions,
+    districtOptions,
 }: Props) {
     const { name, auth } = usePage().props;
     const [moreOpen, setMoreOpen] = useState(false);
@@ -244,6 +247,21 @@ export default function CreateSchool({
                                         selected={[]}
                                         error={errors.levels}
                                     />
+
+                                    <Field
+                                        label="District"
+                                        htmlFor="district"
+                                        error={errors.district}
+                                        optional
+                                        hint="Parents' application forms start with this district."
+                                    >
+                                        <NativeSelect
+                                            id="district"
+                                            name="district"
+                                            placeholder="Choose…"
+                                            options={districtOptions}
+                                        />
+                                    </Field>
 
                                     <LogoPicker error={errors.logo} />
 
@@ -354,10 +372,9 @@ export default function CreateSchool({
                                                 error={errors.phone}
                                                 optional
                                             >
-                                                <Input
+                                                <PhoneInput
                                                     id="phone"
                                                     name="phone"
-                                                    type="tel"
                                                 />
                                             </Field>
                                             <Field

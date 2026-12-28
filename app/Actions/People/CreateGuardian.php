@@ -5,15 +5,17 @@ namespace App\Actions\People;
 use App\Models\Guardian;
 use App\Models\User;
 use App\Support\PhoneNumber;
+use App\Support\Usernames;
 use Illuminate\Support\Str;
 
 /**
  * Finds or creates the guardian record for a parent at the current school.
  *
- * The same person is reused when a guardian with the same name and phone
- * already exists here (e.g. a second child at the school). Otherwise a new
- * login is created, even if the phone is shared, because each guardian has
- * their own account.
+ * One person, one login: a parent who already has an account (a teacher
+ * whose child joins, the owner applying for their own child, a parent at
+ * another school) is recognised by their email, or by name and phone, and
+ * becomes a parent here too. Otherwise a new login is created, even if the
+ * phone is shared, because each guardian has their own account.
  */
 class CreateGuardian
 {
@@ -26,47 +28,44 @@ class CreateGuardian
     {
         $phone = PhoneNumber::normalize($data['phone']);
         $name = trim($data['name']);
+        $email = blank($data['email'] ?? null) ? null : Str::lower(trim($data['email']));
 
-        $existing = Guardian::query()
-            ->whereHas('user', fn ($q) => $q
+        // The same email is the same person, unless it's a shared family
+        // address: then the name or the phone has to match too.
+        $byEmail = $email !== null ? User::where('email', $email)->first() : null;
+        $sameEmailPerson = $byEmail !== null && (Str::lower($byEmail->name) === Str::lower($name) || $byEmail->phone === $phone);
+
+        $user = ($sameEmailPerson ? $byEmail : null)
+            ?? User::query()
                 ->where('phone', $phone)
-                ->whereRaw('lower(name) = ?', [Str::lower($name)]))
-            ->first();
+                ->whereRaw('lower(name) = ?', [Str::lower($name)])
+                ->first();
 
-        if ($existing !== null) {
-            return $existing;
+        if ($user === null) {
+            $user = User::create([
+                'name' => $name,
+                'username' => self::uniqueUsername($name),
+                'phone' => $phone,
+                // A shared address stays with whoever has it already.
+                'email' => $byEmail === null ? $email : null,
+                // They set their own password later (WhatsApp invite or reset).
+                'password' => Str::password(24),
+            ]);
         }
-
-        $user = User::create([
-            'name' => $name,
-            'username' => self::uniqueUsername($name),
-            'phone' => $phone,
-            'email' => $data['email'] ?? null,
-            // They set their own password later (WhatsApp invite or reset).
-            'password' => Str::password(24),
-        ]);
 
         $this->addSchoolMember->handle($user, ['parent']);
 
-        return Guardian::create([
-            'user_id' => $user->id,
-            'occupation' => $data['occupation'] ?? null,
-        ]);
+        return Guardian::firstOrCreate(
+            ['user_id' => $user->id],
+            ['occupation' => $data['occupation'] ?? null],
+        );
     }
 
     /**
-     * "Mpho Mokoena" -> "mpho4821". Always starts with a letter so it can
-     * never be mistaken for a phone number at login.
+     * "Mpho Mokoena" -> "mphom", or the next free suggestion.
      */
     public static function uniqueUsername(string $name): string
     {
-        $base = Str::of(Str::ascii($name))->lower()->replaceMatches('/[^a-z]/', ' ')->trim()->explode(' ')->first();
-        $base = $base === '' || $base === null ? 'user' : substr($base, 0, 20);
-
-        do {
-            $username = $base.random_int(1000, 9999);
-        } while (User::where('username', $username)->exists());
-
-        return $username;
+        return Usernames::suggest($name, 1)[0];
     }
 }

@@ -9,6 +9,7 @@ use App\Http\Controllers\Assessment\ReportCardController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\OnboardingController;
+use App\Http\Controllers\Parents\ChildController;
 use App\Http\Controllers\People\EnrollmentController;
 use App\Http\Controllers\People\StaffController;
 use App\Http\Controllers\People\StaffInvitationController;
@@ -28,6 +29,7 @@ use App\Http\Controllers\Setup\SetupJourneyController;
 use App\Http\Controllers\Setup\SubjectController;
 use App\Http\Controllers\Setup\TermController;
 use App\Http\Controllers\SignInLinkController;
+use App\Http\Controllers\UsernameController;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
@@ -40,6 +42,7 @@ Route::post('s/{school:slug}/apply', [PublicApplicationController::class, 'start
 Route::prefix('s/{school:slug}/apply/{token}')->where(['token' => '[A-Za-z0-9]{40}', 'step' => '[a-z_0-9]+'])->group(function () {
     Route::get('/', [PublicApplicationController::class, 'show'])->name('schools.apply.show');
     Route::post('send', [PublicApplicationController::class, 'submit'])->middleware('throttle:apply-send')->name('schools.apply.submit');
+    Route::post('password', [PublicApplicationController::class, 'choosePassword'])->middleware('throttle:6,1')->name('schools.apply.password');
     Route::get('{step}', [PublicApplicationController::class, 'editStep'])->name('schools.apply.step');
     Route::put('{step}', [PublicApplicationController::class, 'save'])->middleware('throttle:apply-save')->name('schools.apply.save');
 });
@@ -49,6 +52,9 @@ Route::get('s/{school:slug}/login', [PublicSchoolController::class, 'login'])->m
 Route::get('invite/{token}', [InvitationController::class, 'show'])->name('invitations.show');
 Route::post('invite/{token}', [InvitationController::class, 'accept'])->middleware('throttle:10,1')->name('invitations.accept');
 Route::get('invite/{token}/login', [InvitationController::class, 'login'])->middleware('guest')->name('invitations.login');
+
+// Checks a username as it is typed (sign-up and invitations).
+Route::get('usernames/check', UsernameController::class)->middleware('throttle:60,1')->name('usernames.check');
 
 // A parent's link from their school to choose a password.
 Route::get('welcome/{token}', [SignInLinkController::class, 'show'])->name('sign-in-links.show');
@@ -70,6 +76,10 @@ Route::middleware(['auth', 'school'])->group(function () {
     // Any member of the student's school (the student lookup is limited to
     // the current school).
     Route::get('students/{student}/photo', [StudentController::class, 'photo'])->name('students.photo');
+
+    // Parents: their own children (checked in the controller).
+    Route::get('children/{student}', [ChildController::class, 'show'])->name('children.show');
+    Route::get('children/{student}/reports/{term}', [ChildController::class, 'report'])->name('children.report');
 
     // Marks: teachers enter them for the subjects they teach.
     Route::middleware('role:admin|teacher')->group(function () {
@@ -151,6 +161,7 @@ Route::middleware(['auth', 'school'])->group(function () {
         Route::get('applications/{application}/remind', [ApplicationController::class, 'remind'])->name('applications.remind');
         Route::get('applications/{application}/tell', [ApplicationController::class, 'tell'])->name('applications.tell');
         Route::put('applications/settings', [ApplicationController::class, 'settings'])->name('applications.settings');
+        Route::get('applications/{application}', [ApplicationController::class, 'show'])->whereNumber('application')->name('applications.show');
         Route::put('applications/{application}/accept', [ApplicationController::class, 'accept'])->name('applications.accept');
         Route::put('applications/{application}/decline', [ApplicationController::class, 'decline'])->name('applications.decline');
         Route::put('applications/{application}/office', [ApplicationController::class, 'office'])->name('applications.office');

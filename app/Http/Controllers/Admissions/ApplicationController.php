@@ -58,38 +58,7 @@ class ApplicationController extends Controller
             'status' => $status,
             'statuses' => Constants::selectOptions('application_status'),
             'counts' => (object) $counts->map(fn ($n) => (int) $n)->all(),
-            'applications' => $applications->map(fn (Application $a) => [
-                ...$this->progressOf($a, $school),
-                'id' => $a->id,
-                'reference' => $a->reference,
-                'full_name' => $a->full_name,
-                'date_of_birth' => $a->date_of_birth?->toDateString(),
-                'gender' => Constants::label('gender', $a->gender),
-                'grade' => $a->gradeLevel ? ['id' => $a->gradeLevel->id, 'name' => $a->gradeLevel->name] : null,
-                'previous_school' => $a->previous_school,
-                'guardian_name' => $a->guardian_name,
-                'guardian_phone' => $a->guardian_phone,
-                'whatsapp_phone' => $a->whatsAppNumber(),
-                'guardian_email' => $a->guardian_email,
-                'guardian_relationship' => Constants::label('guardian_relationship', $a->guardian_relationship),
-                'address' => $a->address,
-                'message' => $a->message,
-                'received_at' => ($a->submitted_at ?? $a->created_at)->toIso8601String(),
-                'saved_at' => $a->updated_at->toIso8601String(),
-                'reminded_at' => $a->reminded_at?->toIso8601String(),
-                'answers' => $a->status === 'draft' ? [] : AdmissionForm::answers($a, $school),
-                'decided_at' => $a->decided_at?->toIso8601String(),
-                'decided_by' => $a->decider?->name,
-                'decline_reason' => $a->decline_reason,
-                'student_url' => $a->student ? route('students.show', $a->student) : null,
-                'whatsapp_url' => in_array($a->status, ['accepted', 'declined'], true) && $a->whatsAppNumber() ? route('applications.tell', $a) : null,
-                'remind_url' => $a->status === 'draft' ? route('applications.remind', $a) : null,
-                'documents_received' => $a->documents_received ?? [],
-                'documents_requested_at' => $a->documents_requested_at?->toIso8601String(),
-                'documents_whatsapp_url' => $a->isUndecided() ? $this->documentsWhatsAppLink($a, $school, $documents) : null,
-                'office_notes' => $a->office_notes,
-                'link' => $a->token ? route('schools.apply.show', [$school, $a->token]) : null,
-            ]),
+            'applications' => $applications->map(fn (Application $a) => $this->present($a, $school, $documents)),
             'documents' => $documents,
             'nextAdmissionNumber' => Student::suggestAdmissionNumber(),
             'placements' => ClassPlacements::grades(),
@@ -103,6 +72,69 @@ class ApplicationController extends Controller
             ],
             'applyUrl' => route('schools.apply', $school),
         ]);
+    }
+
+    /**
+     * One application on its own page: the answers, the office's checklist
+     * and notes, and what to do next.
+     */
+    public function show(Request $request, Application $application): Response
+    {
+        $school = School::findOrFail($this->schoolId());
+        $documents = AdmissionForm::settings($school)['documents'];
+        $application->load(['gradeLevel:id,name', 'student:id,first_name,last_name', 'decider:id,name']);
+
+        return Inertia::render('applications/show', [
+            'application' => $this->present($application, $school, $documents),
+            'status' => $application->status,
+            'statusLabel' => Constants::label('application_status', $application->status),
+            'documents' => $documents,
+            'nextAdmissionNumber' => Student::suggestAdmissionNumber(),
+            'placements' => ClassPlacements::grades(),
+            'backUrl' => route('applications.index', ['status' => $application->status]),
+        ]);
+    }
+
+    /**
+     * @param  list<string>  $documents
+     * @return array<string, mixed>
+     */
+    private function present(Application $a, School $school, array $documents): array
+    {
+        return [
+            ...$this->progressOf($a, $school),
+            'id' => $a->id,
+            'reference' => $a->reference,
+            'full_name' => $a->full_name,
+            'date_of_birth' => $a->date_of_birth?->toDateString(),
+            'gender' => Constants::label('gender', $a->gender),
+            'grade' => $a->gradeLevel ? ['id' => $a->gradeLevel->id, 'name' => $a->gradeLevel->name] : null,
+            'previous_school' => $a->previous_school,
+            'guardian_name' => $a->guardian_name,
+            'guardian_phone' => $a->guardian_phone,
+            'whatsapp_phone' => $a->whatsAppNumber(),
+            'guardian_email' => $a->guardian_email,
+            'guardian_relationship' => Constants::label('guardian_relationship', $a->guardian_relationship),
+            'address' => $a->address,
+            'message' => $a->message,
+            'received_at' => ($a->submitted_at ?? $a->created_at)->toIso8601String(),
+            'saved_at' => $a->updated_at->toIso8601String(),
+            'reminded_at' => $a->reminded_at?->toIso8601String(),
+            // A draft shows what the parent has filled in so far.
+            'answers' => AdmissionForm::answers($a, $school),
+            'decided_at' => $a->decided_at?->toIso8601String(),
+            'decided_by' => $a->decider?->name,
+            'decline_reason' => $a->decline_reason,
+            'student_url' => $a->student ? route('students.show', $a->student) : null,
+            'whatsapp_url' => in_array($a->status, ['accepted', 'declined'], true) && $a->whatsAppNumber() ? route('applications.tell', $a) : null,
+            'remind_url' => $a->status === 'draft' ? route('applications.remind', $a) : null,
+            'documents_received' => $a->documents_received ?? [],
+            'documents_requested_at' => $a->documents_requested_at?->toIso8601String(),
+            'documents_whatsapp_url' => $a->isUndecided() || $a->status === 'accepted' ? $this->documentsWhatsAppLink($a, $school, $documents) : null,
+            'office_notes' => $a->office_notes,
+            'link' => $a->token ? route('schools.apply.show', [$school, $a->token]) : null,
+            'url' => route('applications.show', $a),
+        ];
     }
 
     public function accept(Request $request, Application $application, CreateGuardian $createGuardian): RedirectResponse
@@ -215,12 +247,16 @@ class ApplicationController extends Controller
     /**
      * Mark the application as waiting for documents. The page opens
      * WhatsApp with the list of what is still missing at the same time.
+     * An accepted learner stays accepted; the office just notes it asked.
      */
     public function askForDocuments(Application $application): RedirectResponse
     {
-        abort_unless($application->isUndecided(), 409);
+        abort_unless($application->isUndecided() || $application->status === 'accepted', 409);
 
-        $application->update(['status' => 'documents', 'documents_requested_at' => now()]);
+        $application->update([
+            ...($application->isUndecided() ? ['status' => 'documents'] : []),
+            'documents_requested_at' => now(),
+        ]);
 
         return back();
     }
@@ -317,14 +353,16 @@ class ApplicationController extends Controller
             return null;
         }
 
-        $text = __("Dumela :parent. Thank you for applying to :school for :child. Before we can decide, please bring these documents to the school office:\n:list\n\nReference :ref. You can check your application here: :url", [
-            'parent' => strtok($application->guardian_name, ' '),
-            'school' => $school->name,
-            'child' => $application->first_name,
-            'list' => collect($missing)->map(fn ($d) => "• {$d}")->implode("\n"),
-            'ref' => $application->reference,
-            'url' => route('schools.apply.show', [$school, $application->token]),
-        ]);
+        $text = __($application->status === 'accepted'
+            ? "Dumela :parent. :child is now a learner at :school. We still need these documents at the school office:\n:list\n\nReference :ref. Your application: :url"
+            : "Dumela :parent. Thank you for applying to :school for :child. Before we can decide, please bring these documents to the school office:\n:list\n\nReference :ref. You can check your application here: :url", [
+                'parent' => strtok($application->guardian_name, ' '),
+                'school' => $school->name,
+                'child' => $application->first_name,
+                'list' => collect($missing)->map(fn ($d) => "• {$d}")->implode("\n"),
+                'ref' => $application->reference,
+                'url' => route('schools.apply.show', [$school, $application->token]),
+            ]);
 
         return 'https://wa.me/'.ltrim((string) $application->whatsAppNumber(), '+').'?text='.rawurlencode($text);
     }
@@ -358,10 +396,10 @@ class ApplicationController extends Controller
             ? SignInLink::issue($parent, $school->id, $request->user()->id)
             : null;
 
-        return redirect()->away($this->whatsAppLink($application, $school, $link?->url()));
+        return redirect()->away($this->whatsAppLink($application, $school, $link?->url(), $parent?->last_login_at !== null));
     }
 
-    private function whatsAppLink(Application $application, School $school, ?string $signInUrl = null): string
+    private function whatsAppLink(Application $application, School $school, ?string $signInUrl = null, bool $hasAccount = false): string
     {
         $parent = strtok($application->guardian_name, ' ');
         $text = $application->status === 'accepted'
@@ -377,6 +415,9 @@ class ApplicationController extends Controller
             $text .= "\n\n".__('To see :child’s reports and school messages, choose your password here (the link works for :days days): :url', [
                 'child' => $application->first_name, 'days' => SignInLink::DAYS_VALID, 'url' => $signInUrl,
             ]);
+        } elseif ($hasAccount) {
+            // Already on Leseli (staff, or a parent of another child).
+            $text .= "\n\n".__('Sign in to Leseli as usual to see :child’s reports and school messages.', ['child' => $application->first_name]);
         }
 
         return 'https://wa.me/'.ltrim((string) $application->whatsAppNumber(), '+').'?text='.rawurlencode($text);

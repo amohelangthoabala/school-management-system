@@ -6,6 +6,7 @@ import Chalkboard from '@/components/chalkboard';
 import type { ChalkItem } from '@/components/chalkboard';
 import Field from '@/components/field';
 import InputError from '@/components/input-error';
+import NativeSelect from '@/components/native-select';
 import GradesStep from '@/components/setup/grades-step';
 import type { GradeSuggestion } from '@/components/setup/grades-step';
 import { DoneNote, SkipButton, SubmitRow } from '@/components/setup/step-parts';
@@ -36,12 +37,14 @@ type Props = {
     school: {
         name: string;
         levels: string[];
+        district: string | null;
         logo_url: string | null;
         brand_color: string | null;
         accent_color: string | null;
     };
     themeDefaults: { brand: string; accent: string };
     levelOptions: Option[];
+    districtOptions: Option[];
     calendar: { name: string; start_date: string; end_date: string };
     currentYear: { id: number; name: string } | null;
     gradeSuggestions: GradeSuggestion[];
@@ -78,14 +81,78 @@ const stepTitles: Record<StepKey, { title: string; intro: string }> = {
 
 const toIso = (date: Date) => date.toISOString().slice(0, 10);
 
-/** Split the year into equal terms with a two-week break between them. */
+const DAY = 86_400_000;
+
+/** Easter Sunday (Gregorian), for the end of the first term. */
+function easter(year: number) {
+    const a = year % 19;
+    const b = Math.floor(year / 100);
+    const c = year % 100;
+    const d = Math.floor(b / 4);
+    const e = b % 4;
+    const f = Math.floor((b + 8) / 25);
+    const g = Math.floor((b - f + 1) / 3);
+    const h = (19 * a + b - d - g + 15) % 30;
+    const i = Math.floor(c / 4);
+    const k = c % 4;
+    const l = (32 + 2 * e + 2 * i - h - k) % 7;
+    const m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const month = Math.floor((h + l - 7 * m + 114) / 31);
+    const day = ((h + l - 7 * m + 114) % 31) + 1;
+
+    return Date.UTC(year, month - 1, day);
+}
+
+/** The Monday on or after a date, and the Friday on or before one. */
+const monday = (t: number) => t + ((8 - new Date(t).getUTCDay()) % 7) * DAY;
+const friday = (t: number) => t - ((new Date(t).getUTCDay() + 2) % 7) * DAY;
+
+/**
+ * Lesotho's usual four terms: January to Easter, after Easter to June,
+ * August to Independence Day (4 October), then mid-October to the end.
+ */
+function lesothoTerms(from: number, to: number) {
+    const year = new Date(from).getUTCFullYear();
+    const sunday = easter(year);
+    const bounds: [number, number][] = [
+        [from, sunday - 3 * DAY], // to Maundy Thursday
+        [monday(sunday + 8 * DAY), friday(Date.UTC(year, 5, 30))],
+        [monday(Date.UTC(year, 7, 1)), friday(Date.UTC(year, 9, 2))],
+        [monday(Date.UTC(year, 9, 12)), to],
+    ];
+
+    return bounds.map(([a, b], i) => ({
+        name: `Term ${i + 1}`,
+        start_date: toIso(new Date(a)),
+        end_date: toIso(new Date(b)),
+    }));
+}
+
+/**
+ * Four terms follow the Lesotho calendar; otherwise the year is split
+ * into equal terms with a two-week break between them.
+ */
 function splitTerms(start: string, end: string, count: number) {
     const from = new Date(`${start}T00:00:00Z`).getTime();
     const to = new Date(`${end}T00:00:00Z`).getTime();
-    const day = 86_400_000;
+    const day = DAY;
 
     if (!(to > from)) {
         return [];
+    }
+
+    if (count === 4) {
+        const terms = lesothoTerms(from, to);
+        const inOrder = terms.every(
+            (t, i) =>
+                t.start_date < t.end_date &&
+                (i === 0 || terms[i - 1].end_date < t.start_date),
+        );
+
+        // A year that doesn't run January to December gets equal terms.
+        if (inOrder) {
+            return terms;
+        }
     }
 
     const span = (to - from) / count;
@@ -114,7 +181,7 @@ function CalendarStep({
 }) {
     const [start, setStart] = useState(suggestion.start_date);
     const [end, setEnd] = useState(suggestion.end_date);
-    const [count, setCount] = useState(3);
+    const [count, setCount] = useState(4);
     const terms = useMemo(
         () => splitTerms(start, end, count),
         [start, end, count],
@@ -139,7 +206,8 @@ function CalendarStep({
 
                 return (
                     <>
-                        <div className="grid gap-4 sm:grid-cols-3">
+                        {/* Date boxes have a minimum width; let them shrink. */}
+                        <div className="grid gap-4 sm:grid-cols-3 [&>*]:min-w-0">
                             <Field
                                 label="School year"
                                 htmlFor="name"
@@ -227,7 +295,7 @@ function CalendarStep({
                                 {terms.map((term, i) => (
                                     <div
                                         key={i}
-                                        className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] gap-2"
+                                        className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] gap-2 [&>input]:min-w-0 [&>input]:px-2"
                                     >
                                         <Input
                                             name={`terms[${i}][name]`}
@@ -360,7 +428,7 @@ export default function Journey(props: Props) {
                     </div>
                 </header>
 
-                <main className="mx-auto grid max-w-6xl gap-8 px-4 py-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_24rem] lg:py-12">
+                <main className="mx-auto grid max-w-6xl gap-8 px-4 py-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:py-12 xl:grid-cols-[minmax(0,1fr)_24rem]">
                     {/* The chalkboard: first on phones, alongside on desktop */}
                     <div className="lg:order-last">
                         <div className="lg:sticky lg:top-8">
@@ -528,6 +596,28 @@ export default function Journey(props: Props) {
                                                                                 errors.levels
                                                                             }
                                                                         />
+                                                                        <Field
+                                                                            label="District"
+                                                                            htmlFor="school-district"
+                                                                            error={
+                                                                                errors.district
+                                                                            }
+                                                                            optional
+                                                                            hint="Parents' application forms start with this district."
+                                                                        >
+                                                                            <NativeSelect
+                                                                                id="school-district"
+                                                                                name="district"
+                                                                                placeholder="Choose…"
+                                                                                defaultValue={
+                                                                                    school.district ??
+                                                                                    ''
+                                                                                }
+                                                                                options={
+                                                                                    props.districtOptions
+                                                                                }
+                                                                            />
+                                                                        </Field>
                                                                         <SchoolLook
                                                                             school={
                                                                                 school

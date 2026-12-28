@@ -1,11 +1,14 @@
 import { Form, Head } from '@inertiajs/react';
+import { useState } from 'react';
 import InputError from '@/components/input-error';
 import PasswordInput from '@/components/password-input';
+import PhoneInput from '@/components/phone-input';
 import TextLink from '@/components/text-link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
+import UsernameField from '@/components/username-field';
 import { login } from '@/routes';
 import { store } from '@/routes/register';
 
@@ -14,6 +17,8 @@ type Props = {
 };
 
 export default function Register({ passwordRules }: Props) {
+    const [name, setName] = useState('');
+
     return (
         <>
             <Head title="Register" />
@@ -33,10 +38,10 @@ export default function Register({ passwordRules }: Props) {
                                     type="text"
                                     required
                                     autoFocus
-                                    tabIndex={1}
                                     autoComplete="name"
                                     name="name"
                                     placeholder="Full name"
+                                    onChange={(e) => setName(e.target.value)}
                                 />
                                 <InputError
                                     message={errors.name}
@@ -44,33 +49,22 @@ export default function Register({ passwordRules }: Props) {
                                 />
                             </div>
 
-                            <div className="grid gap-2">
-                                <Label htmlFor="username">Username</Label>
-                                <Input
-                                    id="username"
-                                    type="text"
-                                    required
-                                    tabIndex={2}
-                                    autoComplete="username"
-                                    autoCapitalize="none"
-                                    name="username"
-                                    placeholder="e.g. mpho"
-                                />
-                                <InputError message={errors.username} />
-                            </div>
+                            <UsernameField
+                                fullName={name}
+                                error={errors.username}
+                            />
 
                             <div className="grid gap-2">
-                                <Label htmlFor="phone">WhatsApp number</Label>
-                                <Input
-                                    id="phone"
-                                    type="tel"
-                                    required
-                                    tabIndex={3}
-                                    autoComplete="tel"
-                                    name="phone"
-                                    placeholder="e.g. 5812 3456"
-                                />
-                                <InputError message={errors.phone} />
+                                <Label htmlFor="phone">Phone number</Label>
+                                <PhoneInput id="phone" required name="phone" />
+                                {errors.phone ? (
+                                    <InputError message={errors.phone} />
+                                ) : (
+                                    <p className="text-xs text-muted-foreground">
+                                        Your WhatsApp number, if you have one.
+                                        The school sends messages there.
+                                    </p>
+                                )}
                             </div>
 
                             <div className="grid gap-2">
@@ -83,7 +77,6 @@ export default function Register({ passwordRules }: Props) {
                                 <Input
                                     id="email"
                                     type="email"
-                                    tabIndex={4}
                                     autoComplete="email"
                                     name="email"
                                     placeholder="email@example.com"
@@ -96,7 +89,6 @@ export default function Register({ passwordRules }: Props) {
                                 <PasswordInput
                                     id="password"
                                     required
-                                    tabIndex={5}
                                     autoComplete="new-password"
                                     name="password"
                                     placeholder="Password"
@@ -112,7 +104,6 @@ export default function Register({ passwordRules }: Props) {
                                 <PasswordInput
                                     id="password_confirmation"
                                     required
-                                    tabIndex={6}
                                     autoComplete="new-password"
                                     name="password_confirmation"
                                     placeholder="Confirm password"
@@ -126,7 +117,6 @@ export default function Register({ passwordRules }: Props) {
                             <Button
                                 type="submit"
                                 className="mt-2 w-full"
-                                tabIndex={7}
                                 data-test="register-user-button"
                             >
                                 {processing && <Spinner />}

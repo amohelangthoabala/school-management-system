@@ -55,12 +55,14 @@ class SetupJourneyController extends Controller
             'school' => [
                 'name' => $school->name,
                 'levels' => $school->levels ?? [],
+                'district' => $school->district,
                 'logo_url' => $school->logo_url,
                 'brand_color' => $school->brand_color,
                 'accent_color' => $school->accent_color,
             ],
             'themeDefaults' => ['brand' => SchoolTheme::DEFAULT_BRAND, 'accent' => SchoolTheme::DEFAULT_ACCENT],
             'levelOptions' => Constants::selectOptions('school_levels'),
+            'districtOptions' => Constants::selectOptions('lesotho_district'),
             'calendar' => $this->calendarSuggestion(),
             'currentYear' => $year?->only(['id', 'name']),
             'gradeSuggestions' => $this->gradeSuggestions(),
@@ -83,6 +85,7 @@ class SetupJourneyController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'levels' => ['required', 'array', 'min:1'],
             'levels.*' => [Constants::rule('school_levels')],
+            'district' => ['nullable', Constants::rule('lesotho_district')],
             'logo' => OnboardingController::logoRules(),
             'brand_color' => ['nullable', 'regex:'.SchoolTheme::HEX],
             'accent_color' => ['nullable', 'regex:'.SchoolTheme::HEX],
@@ -93,6 +96,7 @@ class SetupJourneyController extends Controller
 
         $school->name = $data['name'];
         $school->levels = array_values($data['levels']);
+        $school->district = $data['district'] ?? null;
         $school->brand_color = isset($data['brand_color']) ? strtolower($data['brand_color']) : null;
         $school->accent_color = isset($data['accent_color']) ? strtolower($data['accent_color']) : null;
 
@@ -100,6 +104,7 @@ class SetupJourneyController extends Controller
             $school->logo_path = OnboardingController::storeLogo($request->file('logo'), $school);
         }
 
+        $school->setup_skipped = array_values(array_unique([...($school->setup_skipped ?? []), 'school']));
         $school->save();
 
         return $this->next('school');
@@ -290,7 +295,8 @@ class SetupJourneyController extends Controller
 
         $this->completeIfFinished($school);
 
-        return to_route('setup.journey');
+        // From the setup page or the dashboard: stay where the owner was.
+        return back(fallback: route('setup.journey'));
     }
 
     /**
@@ -309,7 +315,9 @@ class SetupJourneyController extends Controller
         $students = Student::count();
 
         $steps = [
-            ['key' => 'school', 'label' => 'Our school', 'done' => true, 'doneLabel' => $school->name],
+            // First thing a new school sees: its name and its look. Done once
+            // it has colours, or saved (or put off) the step without any.
+            ['key' => 'school', 'label' => 'Our school', 'done' => $school->brand_color !== null || in_array('school', $skipped, true), 'doneLabel' => $school->name],
             ['key' => 'calendar', 'label' => 'The school calendar', 'done' => $year !== null && $year->terms_count > 0,
                 'doneLabel' => $year ? trans_choice(':year · :count term|:year · :count terms', $year->terms_count, ['year' => $year->name]) : null],
             ['key' => 'grades', 'label' => 'Grades and classes', 'done' => $grades > 0 && $classes > 0,

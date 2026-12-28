@@ -34,6 +34,7 @@ class CreateSchool
                 'phone' => $attributes['phone'] ?? null,
                 'email' => $attributes['email'] ?? null,
                 'address' => $attributes['address'] ?? null,
+                'district' => $attributes['district'] ?? null,
                 'levels' => array_values($attributes['levels'] ?? ['primary']),
                 'status' => 'active',
             ]);

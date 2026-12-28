@@ -20,9 +20,13 @@ class AddSchoolMember
     {
         $school = School::findOrFail($this->currentSchool->id());
 
-        $school->users()->syncWithoutDetaching([
-            $user->id => ['status' => 'active', 'joined_at' => now()],
-        ]);
+        // Someone already here (a teacher becoming a parent too) keeps the
+        // date they joined.
+        if ($school->users()->whereKey($user->id)->exists()) {
+            $school->users()->updateExistingPivot($user->id, ['status' => 'active']);
+        } else {
+            $school->users()->attach($user->id, ['status' => 'active', 'joined_at' => now()]);
+        }
 
         $user->unsetRelation('roles');
 

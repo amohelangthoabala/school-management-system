@@ -26,6 +26,7 @@ class OnboardingController extends Controller
             ],
             'timezones' => timezone_identifiers_list(),
             'levelOptions' => Constants::selectOptions('school_levels'),
+            'districtOptions' => Constants::selectOptions('lesotho_district'),
         ]);
     }
 
@@ -39,6 +40,7 @@ class OnboardingController extends Controller
             'phone' => ['nullable', 'string', 'max:20'],
             'email' => ['nullable', 'email', 'max:255'],
             'address' => ['nullable', 'string', 'max:1000'],
+            'district' => ['nullable', Constants::rule('lesotho_district')],
             'levels' => ['required', 'array', 'min:1'],
             'levels.*' => [Constants::rule('school_levels')],
             'logo' => self::logoRules(),

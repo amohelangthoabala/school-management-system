@@ -1,5 +1,6 @@
 import { Form, Head, Link } from '@inertiajs/react';
 import {
+    ArrowDown,
     ArrowRight,
     CheckCircle2,
     Circle,
@@ -7,12 +8,14 @@ import {
     Copy,
     FileText,
     MessageCircle,
+    Send,
     XCircle,
 } from 'lucide-react';
 import { useEffect } from 'react';
 import { textareaClass } from '@/components/admission-field';
 import Field from '@/components/field';
 import InputError from '@/components/input-error';
+import PasswordInput from '@/components/password-input';
 import PublicSchoolHeader from '@/components/public-school-header';
 import type { PublicBrand } from '@/components/public-school-header';
 import { Button } from '@/components/ui/button';
@@ -21,7 +24,8 @@ import { Spinner } from '@/components/ui/spinner';
 import { useClipboard } from '@/hooks/use-clipboard';
 import { rememberApplication } from '@/lib/saved-applications';
 import { cn } from '@/lib/utils';
-import { step as stepPage, submit } from '@/routes/schools/apply';
+import { login as schoolLogin } from '@/routes/schools';
+import { password, step as stepPage, submit } from '@/routes/schools/apply';
 
 type AnswerSection = {
     key: string;
@@ -49,6 +53,12 @@ type Props = {
     declaration: string;
     documents: string[];
     missingDocuments: string[];
+    account: {
+        state: 'signed_in' | 'choose_password' | 'sign_in';
+        child_url?: string;
+        phone?: string | null;
+        username?: string;
+    } | null;
 };
 
 const formatDate = (iso: string) =>
@@ -66,11 +76,19 @@ export default function Application({
     declaration,
     documents,
     missingDocuments,
+    account,
 }: Props) {
     const [copied, copy] = useClipboard();
     const args = [school.slug, a.token] as const;
     const next = steps.find((s) => !s.done);
     const done = steps.filter((s) => s.done).length;
+
+    // After the last step the page opens at the declaration.
+    useEffect(() => {
+        if (window.location.hash === '#send') {
+            document.getElementById('send')?.scrollIntoView({ block: 'start' });
+        }
+    }, []);
 
     useEffect(
         () =>
@@ -102,6 +120,55 @@ export default function Application({
 
                     {a.status === 'draft' ? (
                         <>
+                            {/* First thing on the page: it isn't sent yet, and what's left. */}
+                            <section className="flex flex-col gap-4 rounded-2xl border-2 border-primary bg-card p-5 sm:flex-row sm:items-center">
+                                <Send className="size-8 shrink-0 text-primary" />
+                                <div className="min-w-0 flex-1">
+                                    <p className="font-display text-xl font-semibold">
+                                        Not sent yet
+                                    </p>
+                                    <p className="text-sm text-muted-foreground">
+                                        {next
+                                            ? `${steps.length - done === 1 ? '1 step' : `${steps.length - done} steps`} left, then agree and send. The school only sees it once it's sent.`
+                                            : 'Every step is done. Agree to the declaration and send it to the school.'}
+                                    </p>
+                                </div>
+                                {next ? (
+                                    <Button
+                                        size="lg"
+                                        asChild
+                                        className="shrink-0"
+                                    >
+                                        <Link
+                                            href={stepPage([...args, next.key])}
+                                        >
+                                            {done === 0 ? 'Start' : 'Continue'}:{' '}
+                                            {next.title}
+                                            <ArrowRight />
+                                        </Link>
+                                    </Button>
+                                ) : (
+                                    <Button
+                                        size="lg"
+                                        className="shrink-0"
+                                        onClick={() => {
+                                            const form =
+                                                document.getElementById('send');
+                                            form?.scrollIntoView({
+                                                behavior: 'smooth',
+                                                block: 'start',
+                                            });
+                                            form?.querySelector<HTMLInputElement>(
+                                                'input[name=agree]',
+                                            )?.focus({ preventScroll: true });
+                                        }}
+                                    >
+                                        Agree and send
+                                        <ArrowDown />
+                                    </Button>
+                                )}
+                            </section>
+
                             <section className="grid gap-3 rounded-2xl border border-highlight bg-highlight/10 p-5">
                                 <p className="font-medium">
                                     Keep this link to come back later
@@ -223,6 +290,14 @@ export default function Application({
                     ) : (
                         <>
                             <Decision a={a} schoolName={school.name} />
+                            {account && (
+                                <Account
+                                    account={account}
+                                    child={a.child_first_name}
+                                    action={password.form([...args])}
+                                    loginUrl={schoolLogin(school.slug).url}
+                                />
+                            )}
                             {a.status === 'documents' &&
                                 missingDocuments.length > 0 && (
                                     <DocumentList
@@ -305,6 +380,109 @@ function Decision({
     );
 }
 
+/** The way into Leseli once the child has a place. */
+function Account({
+    account,
+    child,
+    action,
+    loginUrl,
+}: {
+    account: NonNullable<Props['account']>;
+    child: string;
+    action: ReturnType<typeof password.form>;
+    loginUrl: string;
+}) {
+    if (account.state === 'signed_in') {
+        return (
+            <Button size="lg" asChild className="justify-self-start">
+                <Link href={account.child_url ?? '/dashboard'}>
+                    Open {child}’s page <ArrowRight />
+                </Link>
+            </Button>
+        );
+    }
+
+    const how = `Sign in with your phone number${account.phone ? ` (${account.phone})` : ''} or your username, ${account.username}.`;
+
+    if (account.state === 'sign_in') {
+        return (
+            <section className="grid gap-3 rounded-2xl border border-border bg-card p-5">
+                <p className="font-display text-lg font-semibold">
+                    See {child}’s reports and school messages
+                </p>
+                <p className="text-sm text-muted-foreground">{how}</p>
+                <Button size="lg" asChild className="justify-self-start">
+                    <Link href={loginUrl}>
+                        Sign in <ArrowRight />
+                    </Link>
+                </Button>
+                <p className="text-xs text-muted-foreground">
+                    Forgot your password? Ask the school to send you a new
+                    sign-in link on WhatsApp.
+                </p>
+            </section>
+        );
+    }
+
+    return (
+        <Form
+            {...action}
+            resetOnError
+            className="grid gap-4 rounded-2xl border-2 border-primary/30 bg-card p-5"
+        >
+            {({ processing, errors }) => (
+                <>
+                    <div>
+                        <p className="font-display text-lg font-semibold">
+                            Choose a password to see {child}’s reports
+                        </p>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                            You’ll stay signed in on this phone. On another
+                            phone or computer, sign in with your phone number
+                            {account.phone ? ` (${account.phone})` : ''} and
+                            this password.
+                        </p>
+                    </div>
+                    <Field
+                        label="Choose a password"
+                        htmlFor="password"
+                        error={errors.password}
+                        hint="At least 8 characters, with letters and numbers."
+                    >
+                        <PasswordInput
+                            id="password"
+                            name="password"
+                            required
+                            autoComplete="new-password"
+                        />
+                    </Field>
+                    <Field
+                        label="Type it again"
+                        htmlFor="password_confirmation"
+                        error={errors.password_confirmation}
+                    >
+                        <PasswordInput
+                            id="password_confirmation"
+                            name="password_confirmation"
+                            required
+                            autoComplete="new-password"
+                        />
+                    </Field>
+                    <Button
+                        type="submit"
+                        size="lg"
+                        disabled={processing}
+                        className="justify-self-start"
+                    >
+                        {processing && <Spinner />}
+                        Save and sign in
+                    </Button>
+                </>
+            )}
+        </Form>
+    );
+}
+
 function DocumentList({
     title,
     documents,
@@ -375,7 +553,8 @@ function SendForm({
     return (
         <Form
             {...action}
-            className="grid gap-4 rounded-2xl border-2 border-primary/30 bg-card p-5"
+            id="send"
+            className="grid scroll-mt-4 gap-4 rounded-2xl border-2 border-primary/30 bg-card p-5"
         >
             {({ processing, errors }) => {
                 const e = errors as Record<string, string | undefined>;

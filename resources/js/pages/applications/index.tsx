@@ -1,8 +1,8 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePoll } from '@inertiajs/react';
 import { useState } from 'react';
 import {
-    ArrowRight,
     CheckCircle2,
+    ChevronRight,
     Bell,
     CalendarClock,
     FileCheck2,
@@ -35,7 +35,7 @@ import {
 import { classes as setupClasses } from '@/routes/setup';
 import type { Option } from '@/types';
 
-type Application = {
+export type Application = {
     id: number;
     reference: string;
     full_name: string;
@@ -67,6 +67,7 @@ type Application = {
     documents_requested_at: string | null;
     documents_whatsapp_url: string | null;
     office_notes: string | null;
+    url: string;
     answers: {
         key: string;
         title: string;
@@ -101,14 +102,14 @@ type Props = {
 const textareaClass =
     'min-h-20 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
 
-const formatDate = (iso: string) =>
+export const formatDate = (iso: string) =>
     new Date(iso).toLocaleDateString('en-GB', {
         day: 'numeric',
         month: 'short',
         year: 'numeric',
     });
 
-function age(dateOfBirth: string | null): string | null {
+export function age(dateOfBirth: string | null): string | null {
     if (!dateOfBirth) {
         return null;
     }
@@ -133,8 +134,6 @@ export default function Applications({
     counts,
     applications,
     documents,
-    placements,
-    nextAdmissionNumber,
     acceptsApplications,
     isOpen,
     applicationsState,
@@ -142,6 +141,8 @@ export default function Applications({
     applyUrl,
 }: Props) {
     const [copied, copy] = useClipboard();
+    // New applications and saved drafts appear without a refresh.
+    usePoll(15000, { only: ['applications', 'counts'] });
 
     return (
         <>
@@ -240,27 +241,6 @@ export default function Applications({
                     ))}
                 </div>
 
-                {status !== 'draft' && (counts.draft ?? 0) > 0 && (
-                    <Link
-                        href={index({ query: { status: 'draft' } })}
-                        className="flex items-center gap-3 rounded-2xl border border-highlight bg-highlight/10 px-5 py-3 text-sm transition hover:bg-highlight/20"
-                    >
-                        <Bell className="size-5 shrink-0 text-primary" />
-                        <span className="min-w-0 flex-1">
-                            <span className="font-medium">
-                                {counts.draft === 1
-                                    ? '1 parent has started an application'
-                                    : `${counts.draft} parents have started an application`}
-                            </span>{' '}
-                            <span className="text-muted-foreground">
-                                but not sent it yet. See how far they got and
-                                remind them.
-                            </span>
-                        </span>
-                        <ArrowRight className="size-4 shrink-0 text-muted-foreground" />
-                    </Link>
-                )}
-
                 {applications.length === 0 ? (
                     <EmptyState
                         title={
@@ -285,24 +265,125 @@ export default function Applications({
                         }
                     />
                 ) : (
-                    <div className="grid gap-4">
+                    <ul className="grid gap-2">
                         {applications.map((application) => (
-                            <ApplicationCard
+                            <ApplicationRow
                                 key={application.id}
                                 application={application}
                                 documents={documents}
-                                placements={placements}
-                                nextAdmissionNumber={nextAdmissionNumber}
                             />
                         ))}
-                    </div>
+                    </ul>
                 )}
             </PageBody>
         </>
     );
 }
 
-function ApplicationCard({
+/** One application in the list: tap anywhere to open it. */
+function ApplicationRow({
+    application: a,
+    documents,
+}: {
+    application: Application;
+    documents: string[];
+}) {
+    const missing = documents.filter((d) => !a.documents_received.includes(d));
+    const facts = [
+        a.grade ? `For ${a.grade.name}` : null,
+        age(a.date_of_birth),
+    ].filter(Boolean);
+    const note = a.remind_url
+        ? `${a.steps_done} of ${a.steps_total} steps · last saved ${formatDate(a.saved_at)}`
+        : a.decided_at
+          ? `${a.student_url ? 'Admitted' : 'Declined'} ${formatDate(a.decided_at)}`
+          : `Received ${formatDate(a.received_at)}`;
+
+    return (
+        <li>
+            <Link
+                href={a.url}
+                className="flex items-center gap-4 rounded-2xl border border-border bg-card px-5 py-4 transition-colors hover:border-primary/40 hover:bg-accent/40"
+            >
+                <span className="min-w-0 flex-1">
+                    <span className="block font-display text-lg font-semibold">
+                        {a.full_name}
+                    </span>
+                    <span className="block text-sm text-muted-foreground">
+                        {[
+                            ...facts,
+                            `${a.guardian_name}${a.guardian_relationship ? ` (${a.guardian_relationship.toLowerCase()})` : ''}`,
+                        ].join(' · ')}
+                    </span>
+                </span>
+                <span className="hidden shrink-0 text-right text-sm sm:block">
+                    <span className="block text-muted-foreground">{note}</span>
+                    {!a.remind_url &&
+                        !a.decline_reason &&
+                        missing.length > 0 && (
+                            <span className="block text-xs font-medium text-[color-mix(in_oklch,var(--sun)_55%,var(--ink))]">
+                                {missing.length === 1
+                                    ? '1 document missing'
+                                    : `${missing.length} documents missing`}
+                            </span>
+                        )}
+                </span>
+                <ChevronRight className="size-5 shrink-0 text-muted-foreground" />
+            </Link>
+        </li>
+    );
+}
+
+/** The parent's name and how to reach them. */
+export function ParentContact({
+    application: a,
+}: {
+    application: Application;
+}) {
+    return (
+        <div className="text-sm">
+            <p className="font-medium">
+                {a.guardian_name}
+                {a.guardian_relationship && (
+                    <span className="font-normal text-muted-foreground">
+                        {' '}
+                        · {a.guardian_relationship}
+                    </span>
+                )}
+            </p>
+            <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                <a
+                    href={`tel:${a.guardian_phone}`}
+                    className="inline-flex items-center gap-1 hover:underline"
+                >
+                    <Phone className="size-3.5 text-muted-foreground" />
+                    {a.guardian_phone}
+                </a>
+                <span className="text-xs text-muted-foreground">
+                    {a.whatsapp_phone === null
+                        ? 'calls and SMS only'
+                        : a.whatsapp_phone === a.guardian_phone
+                          ? 'on WhatsApp'
+                          : `WhatsApp ${a.whatsapp_phone}`}
+                </span>
+                {a.guardian_email && (
+                    <a
+                        href={`mailto:${a.guardian_email}`}
+                        className="hover:underline"
+                    >
+                        {a.guardian_email}
+                    </a>
+                )}
+            </p>
+            {a.address && (
+                <p className="mt-1 text-muted-foreground">{a.address}</p>
+            )}
+        </div>
+    );
+}
+
+/** What the office can do next with an application. */
+export function ApplicationActions({
     application: a,
     documents,
     placements,
@@ -313,186 +394,97 @@ function ApplicationCard({
     placements: PlacementGrade[];
     nextAdmissionNumber: string;
 }) {
-    const childFacts = [
-        a.grade ? `For ${a.grade.name}` : null,
-        age(a.date_of_birth),
-        a.gender,
-        a.previous_school ? `from ${a.previous_school}` : null,
-    ].filter(Boolean);
+    if (a.remind_url) {
+        return <DraftActions application={a} />;
+    }
+
+    if (a.decided_at === null) {
+        return (
+            <>
+                <AcceptDialog
+                    application={a}
+                    placements={placements}
+                    nextAdmissionNumber={nextAdmissionNumber}
+                    missing={documents.filter(
+                        (d) => !a.documents_received.includes(d),
+                    )}
+                />
+                <DeclineDialog application={a} />
+            </>
+        );
+    }
 
     return (
-        <article className="overflow-hidden rounded-2xl border border-border bg-card">
-            <div className="grid gap-4 px-5 py-4 md:grid-cols-[1fr_1fr]">
-                <div className="min-w-0">
-                    <p className="text-xs text-muted-foreground">
-                        {a.reference} ·{' '}
-                        {a.decided_at === null && a.remind_url
-                            ? `last saved ${formatDate(a.saved_at)}`
-                            : `received ${formatDate(a.received_at)}`}
-                    </p>
-                    <h2 className="mt-1 font-display text-xl font-semibold">
-                        {a.full_name}
-                    </h2>
-                    <p className="text-sm text-muted-foreground">
-                        {childFacts.join(' · ')}
-                    </p>
-                    {a.message && (
-                        <p className="mt-3 rounded-xl bg-muted/60 px-3 py-2 text-sm whitespace-pre-line">
-                            {a.message}
-                        </p>
-                    )}
-                </div>
-                <div className="min-w-0 text-sm">
-                    <p className="font-medium">
-                        {a.guardian_name}
-                        {a.guardian_relationship && (
-                            <span className="font-normal text-muted-foreground">
-                                {' '}
-                                · {a.guardian_relationship}
-                            </span>
-                        )}
-                    </p>
-                    <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <a
-                            href={`tel:${a.guardian_phone}`}
-                            className="inline-flex items-center gap-1 hover:underline"
-                        >
-                            <Phone className="size-3.5 text-muted-foreground" />
-                            {a.guardian_phone}
-                        </a>
-                        <span className="text-xs text-muted-foreground">
-                            {a.whatsapp_phone === null
-                                ? 'calls and SMS only'
-                                : a.whatsapp_phone === a.guardian_phone
-                                  ? 'on WhatsApp'
-                                  : `WhatsApp ${a.whatsapp_phone}`}
-                        </span>
-                        {a.guardian_email && (
-                            <a
-                                href={`mailto:${a.guardian_email}`}
-                                className="hover:underline"
-                            >
-                                {a.guardian_email}
-                            </a>
-                        )}
-                    </p>
-                    {a.address && (
-                        <p className="mt-1 text-muted-foreground">
-                            {a.address}
-                        </p>
-                    )}
-                </div>
-            </div>
-
-            {a.answers.length > 0 && <AllAnswers answers={a.answers} />}
-
-            {!a.remind_url && a.decided_at === null ? (
-                <OfficePanel application={a} documents={documents} />
+        <>
+            <p className="flex min-w-0 flex-1 items-center gap-1.5 text-sm text-muted-foreground">
+                {a.student_url ? (
+                    <CheckCircle2 className="size-4 text-leaf" />
+                ) : (
+                    <XCircle className="size-4" />
+                )}
+                {a.student_url ? 'Admitted' : 'Declined'}
+                {a.decided_by && ` by ${a.decided_by}`} on{' '}
+                {formatDate(a.decided_at)}
+                {a.decline_reason && `: ${a.decline_reason}`}
+            </p>
+            {a.student_url && (
+                <Button variant="ghost" size="sm" asChild>
+                    <Link href={a.student_url}>
+                        Open learner <ExternalLink />
+                    </Link>
+                </Button>
+            )}
+            {a.whatsapp_url ? (
+                <Button variant="outline" size="sm" asChild>
+                    <a href={a.whatsapp_url} target="_blank" rel="noreferrer">
+                        <MessageCircle /> Tell the parent
+                    </a>
+                </Button>
             ) : (
-                a.office_notes && (
-                    <p className="border-t border-border px-5 py-3 text-sm whitespace-pre-line">
-                        <span className="text-muted-foreground">
-                            Office notes:{' '}
-                        </span>
-                        {a.office_notes}
-                    </p>
+                a.whatsapp_phone === null && (
+                    <Button variant="outline" size="sm" asChild>
+                        <a href={`tel:${a.guardian_phone}`}>
+                            <Phone /> Call the parent
+                        </a>
+                    </Button>
                 )
             )}
-
-            <div className="flex flex-wrap items-center gap-2 border-t border-border bg-muted/30 px-5 py-3">
-                {a.remind_url ? (
-                    <DraftActions application={a} />
-                ) : a.decided_at === null ? (
-                    <>
-                        <AcceptDialog
-                            application={a}
-                            placements={placements}
-                            nextAdmissionNumber={nextAdmissionNumber}
-                        />
-                        <DeclineDialog application={a} />
-                    </>
-                ) : (
-                    <>
-                        <p className="flex min-w-0 flex-1 items-center gap-1.5 text-sm text-muted-foreground">
-                            {a.student_url ? (
-                                <CheckCircle2 className="size-4 text-leaf" />
-                            ) : (
-                                <XCircle className="size-4" />
-                            )}
-                            {a.student_url ? 'Admitted' : 'Declined'}
-                            {a.decided_by && ` by ${a.decided_by}`} on{' '}
-                            {formatDate(a.decided_at)}
-                            {a.decline_reason && `: ${a.decline_reason}`}
-                        </p>
-                        {a.student_url && (
-                            <Button variant="ghost" size="sm" asChild>
-                                <Link href={a.student_url}>
-                                    Open learner <ExternalLink />
-                                </Link>
-                            </Button>
-                        )}
-                        {a.whatsapp_url ? (
-                            <Button variant="outline" size="sm" asChild>
-                                <a
-                                    href={a.whatsapp_url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                >
-                                    <MessageCircle /> Tell the parent
-                                </a>
-                            </Button>
-                        ) : (
-                            a.whatsapp_phone === null && (
-                                <Button variant="outline" size="sm" asChild>
-                                    <a href={`tel:${a.guardian_phone}`}>
-                                        <Phone /> Call the parent
-                                    </a>
-                                </Button>
-                            )
-                        )}
-                    </>
-                )}
-            </div>
-        </article>
+        </>
     );
 }
 
-function AllAnswers({ answers }: { answers: Application['answers'] }) {
+/** Every answer on the form, section by section. */
+export function AllAnswers({ answers }: { answers: Application['answers'] }) {
     return (
-        <details className="border-t border-border">
-            <summary className="cursor-pointer px-5 py-2.5 text-sm font-medium text-primary">
-                All answers
-            </summary>
-            <div className="grid gap-4 px-5 pb-4 md:grid-cols-2">
-                {answers.map((section) => (
-                    <div
-                        key={section.key}
-                        className={cn(
-                            'rounded-xl border p-3',
-                            section.key === 'health'
-                                ? 'border-coral/40 bg-coral-soft/40'
-                                : 'border-border',
-                        )}
-                    >
-                        <p className="mb-2 text-sm font-semibold">
-                            {section.title}
-                        </p>
-                        <dl className="grid gap-1.5 text-sm">
-                            {section.rows.map((r) => (
-                                <div key={r.label}>
-                                    <dt className="text-xs text-muted-foreground">
-                                        {r.label}
-                                    </dt>
-                                    <dd className="whitespace-pre-line">
-                                        {r.value}
-                                    </dd>
-                                </div>
-                            ))}
-                        </dl>
-                    </div>
-                ))}
-            </div>
-        </details>
+        <div className="grid gap-4 md:grid-cols-2">
+            {answers.map((section) => (
+                <div
+                    key={section.key}
+                    className={cn(
+                        'rounded-xl border p-3',
+                        section.key === 'health'
+                            ? 'border-coral/40 bg-coral-soft/40'
+                            : 'border-border',
+                    )}
+                >
+                    <p className="mb-2 text-sm font-semibold">
+                        {section.title}
+                    </p>
+                    <dl className="grid gap-1.5 text-sm">
+                        {section.rows.map((r) => (
+                            <div key={r.label}>
+                                <dt className="text-xs text-muted-foreground">
+                                    {r.label}
+                                </dt>
+                                <dd className="whitespace-pre-line">
+                                    {r.value}
+                                </dd>
+                            </div>
+                        ))}
+                    </dl>
+                </div>
+            ))}
+        </div>
     );
 }
 
@@ -500,7 +492,7 @@ function AllAnswers({ answers }: { answers: Application['answers'] }) {
  * Office use only: which documents have arrived, the office's own notes,
  * and a WhatsApp message asking the parent for whatever is missing.
  */
-function OfficePanel({
+export function OfficePanel({
     application: a,
     documents,
 }: {
@@ -525,7 +517,7 @@ function OfficePanel({
         router.put(
             office.url(a.id),
             { documents_received: next },
-            { preserveScroll: true, only: ['applications'] },
+            { preserveScroll: true },
         );
     };
 
@@ -535,7 +527,6 @@ function OfficePanel({
             { office_notes: notes },
             {
                 preserveScroll: true,
-                only: ['applications'],
                 onStart: () => setSavingNotes(true),
                 onFinish: () => setSavingNotes(false),
             },
@@ -662,7 +653,7 @@ function OfficePanel({
 }
 
 /** An application the parent hasn't sent yet: how far they got, and a nudge. */
-function DraftActions({ application: a }: { application: Application }) {
+export function DraftActions({ application: a }: { application: Application }) {
     const ratio = a.steps_total ? a.steps_done / a.steps_total : 0;
 
     return (
@@ -681,13 +672,6 @@ function DraftActions({ application: a }: { application: Application }) {
                     <span>· reminded {formatDate(a.reminded_at)}</span>
                 )}
             </div>
-            {a.link && (
-                <Button variant="ghost" size="sm" asChild>
-                    <a href={a.link} target="_blank" rel="noreferrer">
-                        Open their form <ExternalLink />
-                    </a>
-                </Button>
-            )}
             {a.whatsapp_phone === null ? (
                 <Button size="sm" asChild>
                     <a href={`tel:${a.guardian_phone}`}>
@@ -701,10 +685,7 @@ function DraftActions({ application: a }: { application: Application }) {
                         target="_blank"
                         rel="noreferrer"
                         onClick={() =>
-                            window.setTimeout(
-                                () => router.reload({ only: ['applications'] }),
-                                1500,
-                            )
+                            window.setTimeout(() => router.reload(), 1500)
                         }
                     >
                         <Bell /> Remind on WhatsApp
@@ -715,14 +696,17 @@ function DraftActions({ application: a }: { application: Application }) {
     );
 }
 
-function AcceptDialog({
+export function AcceptDialog({
     application,
     placements,
     nextAdmissionNumber,
+    missing,
 }: {
     application: Application;
     placements: PlacementGrade[];
     nextAdmissionNumber: string;
+    /** Documents not ticked off yet. Admitting is still allowed. */
+    missing: string[];
 }) {
     return (
         <FormDialog
@@ -751,6 +735,17 @@ function AcceptDialog({
                     </p>
                 ) : (
                     <div className="grid gap-4 sm:grid-cols-2">
+                        {missing.length > 0 && (
+                            <div className="rounded-xl bg-sun-soft px-3 py-2 text-sm sm:col-span-2">
+                                <p className="font-medium">
+                                    Still missing: {missing.join(', ')}
+                                </p>
+                                <p className="text-muted-foreground">
+                                    You can admit now and keep ticking them off
+                                    on the Accepted tab.
+                                </p>
+                            </div>
+                        )}
                         {application.grade && (
                             <p className="rounded-xl bg-sky-soft px-3 py-2 text-sm sm:col-span-2">
                                 Applied for{' '}
@@ -789,7 +784,7 @@ function AcceptDialog({
     );
 }
 
-function DeclineDialog({ application }: { application: Application }) {
+export function DeclineDialog({ application }: { application: Application }) {
     return (
         <FormDialog
             trigger={

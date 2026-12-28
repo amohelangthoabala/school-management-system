@@ -47,6 +47,9 @@ class DashboardController extends Controller
                 'steps' => app(SetupJourneyController::class)->steps($school, $user->id),
             ];
             $props['verified'] = $school->isVerified();
+            // Until the school picks its colours (or says no), offer the ones
+            // in its logo.
+            $props['suggestLook'] = $school->brand_color === null && ! in_array('school', $school->setup_skipped ?? [], true);
             $props['pendingApplications'] = Application::where('status', 'pending')->count();
             $props['unfinishedApplications'] = Application::where('status', 'draft')->count();
             $props['publicPage'] = [

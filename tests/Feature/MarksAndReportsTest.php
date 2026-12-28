@@ -11,6 +11,7 @@ use App\Models\Exam;
 use App\Models\ExamResult;
 use App\Models\GradeLevel;
 use App\Models\GradingScale;
+use App\Models\Guardian;
 use App\Models\ReportCard;
 use App\Models\School;
 use App\Models\Staff;
@@ -238,6 +239,54 @@ class MarksAndReportsTest extends TestCase
 
         $this->actingAs($parent)->get(route('marks.index'))->assertForbidden();
         $this->actingAs($parent)->get(route('reports.index'))->assertForbidden();
+    }
+
+    public function test_parents_see_their_childs_marks_and_issued_reports(): void
+    {
+        [$lerato, $tumelo] = $this->learners;
+        $parent = User::factory()->create();
+        app(AddSchoolMember::class)->handle($parent, ['parent']);
+        $guardian = Guardian::create(['user_id' => $parent->id]);
+        $guardian->students()->attach($lerato->id, ['school_id' => $this->school->id, 'relationship' => 'mother']);
+
+        $test = $this->exam('Test 1', 'test', $this->maths);
+        $test->update(['max_score' => 50]);
+        (new ExamResult(['exam_id' => $test->id, 'student_id' => $lerato->id, 'subject_id' => $this->maths->id, 'score' => 41, 'max_score' => 50]))
+            ->applyGrade($this->class->gradingScale())->save();
+
+        $this->actingAs($parent)->get(route('dashboard'))
+            ->assertInertia(fn (Assert $page) => $page->where('myChildren.0.id', $lerato->id));
+
+        // Marks show as soon as they are entered; reports only once issued.
+        $this->actingAs($parent)->get(route('children.show', $lerato))
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('children/show')
+                ->where('child.classroom', 'Grade 8A')
+                ->where('term', 'Term 1')
+                ->has('marks', 1)
+                ->where('marks.0.subject', 'Mathematics')
+                ->where('marks.0.out_of', 50)
+                ->where('marks.0.symbol', 'A')
+                ->has('reports', 0));
+        $this->actingAs($parent)->get(route('children.report', [$lerato, $this->term]))->assertNotFound();
+
+        $this->actingAs($this->admin)->put(route('reports.publish', [$this->term, $this->class]), ['published' => true]);
+
+        $this->actingAs($parent)->get(route('children.show', $lerato))
+            ->assertInertia(fn (Assert $page) => $page->has('reports', 1)->where('reports.0.symbol', 'A'));
+        $this->actingAs($parent)->get(route('children.report', [$lerato, $this->term]))
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('reports/print')
+                ->has('learners', 1)
+                ->where('learners.0.student.id', $lerato->id));
+
+        // Back to draft: hidden again.
+        $this->actingAs($this->admin)->put(route('reports.publish', [$this->term, $this->class]), ['published' => false]);
+        $this->actingAs($parent)->get(route('children.report', [$lerato, $this->term]))->assertNotFound();
+
+        // Not their child.
+        $this->actingAs($parent)->get(route('children.show', $tumelo))->assertForbidden();
+        $this->actingAs($parent)->get(route('children.report', [$tumelo, $this->term]))->assertForbidden();
     }
 
     public function test_the_report_combines_marks_by_weight_and_ranks_the_class(): void

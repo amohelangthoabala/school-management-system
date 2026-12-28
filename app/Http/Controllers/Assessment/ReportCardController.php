@@ -71,8 +71,17 @@ class ReportCardController extends Controller
         $this->authorizeClass($request, $classroom);
         abort_unless($classroom->academic_year_id === $term->academic_year_id, 404);
 
+        return self::printPage($term, $classroom, $studentId, route('reports.index', ['term' => $term->id, 'classroom' => $classroom->id]));
+    }
+
+    /**
+     * The printable report cards for a class, or for one learner in it.
+     * Parents open their child's issued report through this too.
+     */
+    public static function printPage(Term $term, Classroom $classroom, ?int $studentId, string $backUrl): Response
+    {
         $report = new TermReport($term, $classroom);
-        $school = School::findOrFail($this->schoolId());
+        $school = School::findOrFail($classroom->school_id);
         $learners = collect($report->learners)
             ->when($studentId, fn (Collection $c) => $c->where('student.id', $studentId))
             ->values();
@@ -91,7 +100,7 @@ class ReportCardController extends Controller
             'learners' => $learners,
             'rankedCount' => $report->rankedCount(),
             'scaleKey' => $report->scaleKey(),
-            'backUrl' => route('reports.index', ['term' => $term->id, 'classroom' => $classroom->id]),
+            'backUrl' => $backUrl,
         ]);
     }
 

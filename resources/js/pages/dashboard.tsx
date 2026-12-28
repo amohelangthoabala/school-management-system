@@ -1,4 +1,4 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage, usePoll } from '@inertiajs/react';
 import {
     ChevronRight,
     Inbox,
@@ -8,12 +8,14 @@ import {
     ExternalLink,
     Globe,
     HeartHandshake,
+    Palette,
     School,
     ShieldEllipsis,
     UserRoundCog,
     UsersRound,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { useState } from 'react';
 import Chalkboard from '@/components/chalkboard';
 import type { ChalkItem } from '@/components/chalkboard';
 import {
@@ -26,8 +28,12 @@ import { useClipboard } from '@/hooks/use-clipboard';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import { index as applicationsIndex } from '@/routes/applications';
+import { show as showChild } from '@/routes/children';
 import { update as updateSchoolPage } from '@/routes/school-page';
-import { journey } from '@/routes/setup';
+import { branding, journey } from '@/routes/setup';
+import { update as updateBranding } from '@/routes/setup/branding';
+import { skip as skipStep } from '@/routes/setup/journey';
+import { useLogoColours } from '@/pages/setup/branding';
 import { show as showStudent } from '@/routes/students';
 
 type Props = {
@@ -42,6 +48,7 @@ type Props = {
     };
     setup?: { complete: boolean; steps: ChalkItem[] };
     verified?: boolean;
+    suggestLook?: boolean;
     publicPage?: { url: string; published: boolean };
     pendingApplications?: number;
     unfinishedApplications?: number;
@@ -97,6 +104,7 @@ export default function Dashboard({
     stats,
     setup,
     verified,
+    suggestLook,
     publicPage,
     pendingApplications,
     unfinishedApplications,
@@ -104,6 +112,12 @@ export default function Dashboard({
     myChildren,
 }: Props) {
     const { auth, school } = usePage().props;
+    // The office sees new applications arrive without a refresh.
+    usePoll(
+        20000,
+        { only: ['pendingApplications', 'unfinishedApplications'] },
+        { autoStart: isAdmin === true },
+    );
 
     return (
         <>
@@ -134,6 +148,13 @@ export default function Dashboard({
                 </section>
 
                 {/* Admin: waiting for verification */}
+                {isAdmin && suggestLook && (
+                    <LookSuggestion
+                        name={school?.name ?? ''}
+                        logo={school?.logo_url ?? null}
+                    />
+                )}
+
                 {isAdmin && verified === false && (
                     <section className="flex flex-col gap-3 rounded-2xl border border-sun/60 bg-sun-soft/60 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex gap-3">
@@ -269,7 +290,9 @@ export default function Dashboard({
                                 >
                                     <p className="font-semibold">{c.name}</p>
                                     <p className="text-sm text-muted-foreground">
-                                        {c.students_count} students
+                                        {c.students_count === 1
+                                            ? '1 learner'
+                                            : `${c.students_count} learners`}
                                         {c.is_class_teacher
                                             ? ' · Class teacher'
                                             : ''}
@@ -288,26 +311,32 @@ export default function Dashboard({
                         </h2>
                         <ul className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                             {myChildren.map((child) => (
-                                <li
-                                    key={child.id}
-                                    className="rounded-2xl border border-border bg-sun-soft/40 p-4"
-                                >
-                                    {isAdmin ? (
-                                        <Link
-                                            href={showStudent(child.id)}
-                                            className="font-semibold hover:underline"
-                                        >
-                                            {child.full_name}
-                                        </Link>
-                                    ) : (
-                                        <p className="font-semibold">
-                                            {child.full_name}
-                                        </p>
-                                    )}
-                                    <p className="text-sm text-muted-foreground">
-                                        {child.classroom ??
-                                            'Not in a class yet'}
-                                    </p>
+                                <li key={child.id}>
+                                    {/* The whole card is the link: easy to tap on a phone. */}
+                                    <Link
+                                        href={
+                                            isAdmin
+                                                ? showStudent(child.id)
+                                                : showChild(child.id)
+                                        }
+                                        className="flex items-center gap-3 rounded-2xl border border-border bg-sun-soft/40 p-4 transition-colors hover:bg-sun-soft active:bg-sun-soft"
+                                    >
+                                        <span className="min-w-0 flex-1">
+                                            <span className="block font-semibold">
+                                                {child.full_name}
+                                            </span>
+                                            <span className="block text-sm text-muted-foreground">
+                                                {child.classroom ??
+                                                    'Not in a class yet'}
+                                            </span>
+                                            {!isAdmin && (
+                                                <span className="mt-2 block text-sm font-medium text-primary">
+                                                    Marks and report cards
+                                                </span>
+                                            )}
+                                        </span>
+                                        <ChevronRight className="size-5 shrink-0 text-muted-foreground" />
+                                    </Link>
                                 </li>
                             ))}
                         </ul>
@@ -417,6 +446,98 @@ function SchoolPageCard({
                         {published ? 'Hide page' : 'Publish page'}
                     </Button>
                 )}
+            </div>
+        </section>
+    );
+}
+
+/**
+ * A new school's first nudge: the colours in its logo, ready to use as
+ * its look across Leseli, its school page and its printouts.
+ */
+function LookSuggestion({ name, logo }: { name: string; logo: string | null }) {
+    const colours = useLogoColours(logo);
+    const [brand, accent] = colours;
+    const [saving, setSaving] = useState(false);
+
+    return (
+        <section className="relative overflow-hidden rounded-3xl border-2 border-primary/30 bg-card p-6 sm:p-8">
+            <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
+                <div className="flex shrink-0 items-center gap-3">
+                    {logo ? (
+                        <img
+                            src={logo}
+                            alt=""
+                            className="size-16 rounded-2xl bg-white object-contain p-1 shadow-sm"
+                        />
+                    ) : (
+                        <span className="flex size-16 items-center justify-center rounded-2xl bg-sun-soft">
+                            <Palette className="size-7" />
+                        </span>
+                    )}
+                    {brand && (
+                        <span className="flex -space-x-2">
+                            {[brand, accent ?? brand].map((c, i) => (
+                                <span
+                                    key={i}
+                                    className="size-10 rounded-full border-4 border-card shadow-sm"
+                                    style={{ backgroundColor: c }}
+                                />
+                            ))}
+                        </span>
+                    )}
+                </div>
+                <div className="min-w-0 flex-1">
+                    <h2 className="font-display text-2xl font-semibold">
+                        Make Leseli look like {name}
+                    </h2>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                        {brand
+                            ? 'We looked at your logo and picked out these colours. Use them as your school’s look? They show on your school page, the application form and every report you print.'
+                            : 'Add your logo and colours. They show on your school page, the application form and every report you print.'}
+                    </p>
+                    <div className="mt-4 flex flex-wrap gap-2">
+                        {brand ? (
+                            <Button
+                                disabled={saving}
+                                onClick={() =>
+                                    router.post(
+                                        updateBranding.url(),
+                                        {
+                                            brand_color: brand,
+                                            accent_color: accent ?? brand,
+                                        },
+                                        {
+                                            preserveScroll: true,
+                                            onStart: () => setSaving(true),
+                                            onFinish: () => setSaving(false),
+                                        },
+                                    )
+                                }
+                            >
+                                <Check /> Use these colours
+                            </Button>
+                        ) : null}
+                        <Button variant={brand ? 'outline' : 'default'} asChild>
+                            <Link href={branding()}>
+                                <Palette />
+                                {brand ? 'Choose my own' : 'Add your look'}
+                            </Link>
+                        </Button>
+                        <Button
+                            variant="ghost"
+                            onClick={() =>
+                                router.post(
+                                    skipStep.url(),
+                                    { step: 'school' },
+                                    { preserveScroll: true },
+                                )
+                            }
+                        >
+                            Keep Leseli’s colours
+                        </Button>
+                    </div>
+                </div>
             </div>
         </section>
     );

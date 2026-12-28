@@ -145,10 +145,11 @@ final class AdmissionForm
                 'title' => 'Emergency contacts',
                 'description' => 'People the school can call if they cannot reach you.',
                 'fields' => [
-                    self::field('emergency1_name', 'Contact 1: full name', required: true),
+                    // Each name takes a full row, so a contact's details sit together.
+                    self::field('emergency1_name', 'Contact 1: full name', required: true, wide: true),
                     self::field('emergency1_relationship', 'Relationship to your child', required: true, placeholder: 'Aunt, neighbour…'),
                     self::field('emergency1_phone', 'Phone number', 'phone', required: true),
-                    self::field('emergency2_name', 'Contact 2: full name'),
+                    self::field('emergency2_name', 'Contact 2: full name', wide: true),
                     self::field('emergency2_relationship', 'Relationship to your child'),
                     self::field('emergency2_phone', 'Phone number', 'phone'),
                 ],

@@ -68,7 +68,7 @@ trait ProfileValidationRules
                 $digits = $normalized === null ? 0 : strlen($normalized) - 1;
 
                 if (! PhoneNumber::looksLikePhone((string) $value) || $digits < 8 || $digits > 15) {
-                    $fail(__('Enter a valid WhatsApp number.'));
+                    $fail(__('Enter a valid phone number.'));
                 }
             },
         ];

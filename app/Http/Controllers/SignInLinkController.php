@@ -67,7 +67,7 @@ class SignInLinkController extends Controller
             Auth::logout();
         }
 
-        Auth::login($user);
+        Auth::login($user, remember: true);
         $request->session()->regenerate();
         $request->session()->put(SetCurrentSchool::SESSION_KEY, $link->school_id);
 

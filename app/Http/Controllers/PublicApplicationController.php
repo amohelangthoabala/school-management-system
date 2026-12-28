@@ -2,12 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Concerns\PasswordValidationRules;
+use App\Http\Middleware\SetCurrentSchool;
 use App\Models\Application;
 use App\Models\School;
+use App\Models\SignInLink;
+use App\Models\User;
 use App\Support\AdmissionForm;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -23,6 +28,8 @@ use Inertia\Response;
  */
 class PublicApplicationController extends Controller
 {
+    use PasswordValidationRules;
+
     /**
      * The questions asked to start an application: who is applying, then
      * the child. They are the first questions of the parent and child steps.
@@ -131,7 +138,76 @@ class PublicApplicationController extends Controller
             'missingDocuments' => $application->status === 'documents'
                 ? array_values(array_diff($documents, $application->documents_received ?? []))
                 : [],
+            'account' => $this->account($application),
         ]);
+    }
+
+    /**
+     * Once a child is admitted, the application link is how the parent gets
+     * into Leseli: straight to the child's page if they're signed in on this
+     * phone, a password to choose if they've never signed in (for the first
+     * days, like the link the school sends), or the sign-in page otherwise.
+     *
+     * @return array{state: string, child_url?: string, phone?: string|null, username?: string}|null
+     */
+    private function account(Application $application): ?array
+    {
+        $parent = $this->admittedParent($application);
+
+        if ($parent === null) {
+            return null;
+        }
+
+        if (Auth::id() === $parent->id) {
+            return ['state' => 'signed_in', 'child_url' => route('children.show', $application->student_id)];
+        }
+
+        return [
+            'state' => $this->canChoosePassword($application, $parent) ? 'choose_password' : 'sign_in',
+            'phone' => $parent->phone,
+            'username' => $parent->username,
+        ];
+    }
+
+    private function admittedParent(Application $application): ?User
+    {
+        $id = $application->details['_parent_user_id'] ?? null;
+
+        return $application->status === 'accepted' && $application->student_id && $id ? User::find($id) : null;
+    }
+
+    /** Only someone who has never signed in, and only in the first days. */
+    private function canChoosePassword(Application $application, User $parent): bool
+    {
+        return $parent->last_login_at === null
+            && $application->decided_at?->isAfter(now()->subDays(SignInLink::DAYS_VALID));
+    }
+
+    /**
+     * The parent chooses their password from the application link and stays
+     * signed in on this phone.
+     */
+    public function choosePassword(Request $request, School $school, string $token): RedirectResponse
+    {
+        $application = $this->find($school, $token);
+        $parent = $this->admittedParent($application);
+        abort_if($parent === null || ! $this->canChoosePassword($application, $parent), 403);
+
+        $data = $request->validate(['password' => $this->passwordRules()]);
+
+        $parent->forceFill(['password' => $data['password']])->save();
+
+        if (Auth::check()) {
+            Auth::logout();
+        }
+
+        Auth::login($parent, remember: true);
+        $request->session()->regenerate();
+        $request->session()->put(SetCurrentSchool::SESSION_KEY, $school->id);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('You’re signed in. Next time, use your phone number and this password.')]);
+
+        return redirect()->route('children.show', $application->student_id);
     }
 
     public function editStep(School $school, string $token, string $step): Response|RedirectResponse
@@ -156,6 +232,10 @@ class PublicApplicationController extends Controller
             'step' => $steps[$index],
             'position' => ['index' => $index, 'total' => count($steps)],
             'previous' => $steps[$index - 1]['key'] ?? null,
+            // The last one to fill in: its button says what comes next.
+            'lastToDo' => collect(AdmissionForm::progress($application, $school))->except($step)->every(fn ($done) => $done),
+            // Asked on the start page already: folded away on the steps.
+            'started' => self::START_FIELDS,
             'values' => $this->valuesFor($application, $school),
             'options' => [
                 ...AdmissionForm::options($school),
@@ -221,9 +301,14 @@ class PublicApplicationController extends Controller
         $next = collect($steps)->slice($index + 1)->first(fn ($s) => ! $progress[$s['key']])
             ?? collect($steps)->first(fn ($s) => ! $progress[$s['key']]);
 
-        return $next
-            ? to_route('schools.apply.step', [$school, $token, $next['key']])
-            : to_route('schools.apply.show', [$school, $token]);
+        if ($next) {
+            return to_route('schools.apply.step', [$school, $token, $next['key']]);
+        }
+
+        // Every step done: straight to the declaration, so it gets sent.
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('All steps done. Agree to the declaration and send it.')]);
+
+        return redirect()->to(route('schools.apply.show', [$school, $token]).'#send');
     }
 
     public function submit(Request $request, School $school, string $token): RedirectResponse
@@ -305,7 +390,14 @@ class PublicApplicationController extends Controller
      */
     private function valuesFor(Application $application, School $school): array
     {
-        return [...AdmissionForm::values($application), ...AdmissionForm::derived($application->grade_level_id, $school)];
+        $values = [...AdmissionForm::values($application), ...AdmissionForm::derived($application->grade_level_id, $school)];
+
+        // Most families live near the school: start with its district.
+        if (! isset($values['district']) && $school->district !== null) {
+            $values['district'] = $school->district;
+        }
+
+        return $values;
     }
 
     /**
