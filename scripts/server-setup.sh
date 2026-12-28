@@ -43,6 +43,14 @@ command -v mysql >/dev/null || fail "MySQL/MariaDB is not installed (sudo apt in
 command -v php >/dev/null || fail "PHP is not installed"
 command -v composer >/dev/null || fail "Composer is not installed"
 command -v npm >/dev/null || fail "Node.js/npm is not installed"
+# The build tools need Node.js 22.18 or newer.
+NODE_V="$(node -v 2>/dev/null | sed 's/^v//')"
+if [[ -z "$NODE_V" ]] || ! printf '%s\n%s\n' "22.18.0" "$NODE_V" | sort -V -C; then
+    fail "Node.js ${NODE_V:-is missing}; Leseli needs 22.18 or newer. Install Node 24:
+    curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
+    sudo apt-get install -y nodejs
+then run this again."
+fi
 
 php -r 'exit(version_compare(PHP_VERSION, "8.3.0", ">=") ? 0 : 1);' \
     || fail "PHP 8.3 or newer is needed; this server has $(php -r 'echo PHP_VERSION;')"

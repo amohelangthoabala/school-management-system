@@ -24,6 +24,15 @@ fi
 
 [[ -f .env ]] || fail "no .env here; run scripts/server-setup.sh first"
 
+# The build tools need Node.js 22.18 or newer.
+NODE_V="$(node -v 2>/dev/null | sed 's/^v//')"
+if [[ -z "$NODE_V" ]] || ! printf '%s\n%s\n' "22.18.0" "$NODE_V" | sort -V -C; then
+    fail "Node.js ${NODE_V:-is missing}; Leseli needs 22.18 or newer. Install Node 24:
+    curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
+    sudo apt-get install -y nodejs
+then run this again."
+fi
+
 say "Getting the latest code"
 git pull --ff-only
 
