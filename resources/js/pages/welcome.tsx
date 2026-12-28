@@ -228,18 +228,14 @@ export default function Welcome() {
                                 </p>
                             </div>
                             <div className="rounded-3xl border-2 border-primary/30 bg-background p-6 sm:p-8">
-                                <p className="flex items-baseline gap-2">
-                                    <span className="font-display text-5xl font-semibold tracking-tight">
-                                        M500
-                                    </span>
-                                    <span className="text-muted-foreground">
-                                        a month, per school
-                                    </span>
+                                <p className="font-display text-2xl font-semibold">
+                                    One small monthly amount per school
                                 </p>
-                                <p className="mt-1 text-sm font-medium">
-                                    Pilot price
+                                <p className="mt-1 text-sm text-muted-foreground">
+                                    Agreed with each school when it joins the
+                                    pilot.
                                 </p>
-                                <ul className="mt-6 grid gap-2.5 text-sm">
+                                <ul className="mt-5 grid gap-2.5 text-sm">
                                     {included.map((item) => (
                                         <li key={item} className="flex gap-2">
                                             <Check className="mt-0.5 size-4 shrink-0 text-leaf" />
@@ -248,8 +244,8 @@ export default function Welcome() {
                                     ))}
                                 </ul>
                                 <p className="mt-5 text-xs text-muted-foreground">
-                                    The price may change after the pilot. We’ll
-                                    tell schools well before it does.
+                                    Prices after the pilot will be shared with
+                                    schools well in advance.
                                 </p>
                                 {!signedIn && (
                                     <Button size="lg" className="mt-6" asChild>
