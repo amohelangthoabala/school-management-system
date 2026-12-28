@@ -4,6 +4,7 @@ use App\Http\Middleware\EnsureSchoolSelected;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\SetCurrentSchool;
+use App\Support\Cloudflare;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -22,6 +23,11 @@ return Application::configure(basePath: dirname(__DIR__))
             'school' => EnsureSchoolSelected::class,
             'role' => RoleMiddleware::class,
         ]);
+
+        // Behind Cloudflare: take the visitor's real address and https from
+        // Cloudflare's own servers only, so rate limits count each parent
+        // separately and links stay on https. Nobody else can fake them.
+        $middleware->trustProxies(at: Cloudflare::PROXIES);
 
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
