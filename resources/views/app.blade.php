@@ -38,7 +38,7 @@
         {{-- What a pasted link shows in WhatsApp and elsewhere (read without JavaScript). --}}
         @php($preview = $page['props']['preview'] ?? [])
         @php($previewTitle = $preview['title'] ?? 'Leseli')
-        @php($previewText = $preview['description'] ?? 'School management for Lesotho: applications, marks, report cards and parents in one place.')
+        @php($previewText = $preview['description'] ?? 'Your school, in one simple place.')
         <meta name="description" content="{{ $previewText }}">
         <meta property="og:type" content="website">
         <meta property="og:site_name" content="Leseli">

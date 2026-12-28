@@ -1,20 +1,16 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import {
-    BellRing,
-    BookOpenCheck,
-    CalendarCheck2,
+    Check,
+    ClipboardList,
     GraduationCap,
-    HeartHandshake,
-    ShieldCheck,
-    Wallet,
+    Megaphone,
+    Palette,
+    Smartphone,
+    Users,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import AppLogoIcon from '@/components/app-logo-icon';
-import {
-    HeroIllustration,
-    LittleLearnersArt,
-    SeniorStudentsArt,
-} from '@/components/illustrations';
+import { HeroIllustration } from '@/components/illustrations';
 import { Button } from '@/components/ui/button';
 import { dashboard, login, register } from '@/routes';
 
@@ -25,55 +21,62 @@ const features: {
     tone: string;
 }[] = [
     {
-        icon: CalendarCheck2,
-        title: 'Attendance in minutes',
-        body: 'Take the morning register or mark each lesson. Parents can be told the same day when a child is absent.',
+        icon: ClipboardList,
+        title: 'Applications online',
+        body: 'Parents apply from your school’s page on their phone. You accept, and the child is in a class.',
         tone: 'bg-leaf-soft text-leaf',
     },
     {
         icon: GraduationCap,
-        title: 'Results your way',
-        body: 'A to F, Distinction to Fail, or your own bands. Each school sets its own grading scales and report cards.',
+        title: 'Marks and report cards',
+        body: 'Teachers enter marks once. Report cards are ready to print, with your grading scale.',
         tone: 'bg-sky-soft text-sky',
     },
     {
-        icon: Wallet,
-        title: 'Fees and mobile money',
-        body: 'Invoices per term, payments by cash, bank or mobile money, and balances that are always up to date.',
-        tone: 'bg-sun-soft text-[color-mix(in_oklch,var(--sun)_70%,var(--ink))]',
-    },
-    {
-        icon: BellRing,
-        title: 'Parents on WhatsApp',
-        body: 'Fee reminders, results and notices go straight to the phone parents already use every day.',
+        icon: Smartphone,
+        title: 'Parents on their phone',
+        body: 'Each parent sees their child’s class, marks and report cards. They sign in with their phone number.',
         tone: 'bg-coral-soft text-coral',
     },
     {
-        icon: HeartHandshake,
-        title: 'Every guardian counts',
-        body: 'Several guardians per child, each with their own account. Choose who may collect a child and who gets messages.',
+        icon: Users,
+        title: 'Teachers and classes',
+        body: 'Invite teachers, give them classes and subjects, and each sees only what they teach.',
+        tone: 'bg-sun-soft text-[color-mix(in_oklch,var(--sun)_70%,var(--ink))]',
+    },
+    {
+        icon: Palette,
+        title: 'Your school’s look',
+        body: 'Your logo and colours on your page, your forms and your report cards.',
         tone: 'bg-leaf-soft text-leaf',
     },
     {
-        icon: ShieldCheck,
-        title: 'The right access for everyone',
-        body: 'Teachers, bursars, registrars and parents each see what they need, and nothing they should not.',
-        tone: 'bg-sky-soft text-sky',
+        icon: Megaphone,
+        title: 'Coming next',
+        body: 'Fees and payments, announcements to parents, attendance, and shared teaching materials.',
+        tone: 'bg-muted text-muted-foreground',
     },
+];
+
+const included = [
+    'Every teacher and every parent',
+    'Online applications and your school page',
+    'Marks, report cards and parent pages',
+    'New features as they arrive',
 ];
 
 const steps = [
     {
         title: 'Create your account',
-        body: 'Sign up with your WhatsApp number and choose a username.',
+        body: 'Sign up with your phone number.',
     },
     {
         title: 'Set up your school',
-        body: 'Add your school year, terms, grades, classes and subjects.',
+        body: 'Your terms, grades, classes and colours.',
     },
     {
         title: 'Bring everyone in',
-        body: 'Add teachers and students, link guardians, and start the term.',
+        body: 'Invite teachers and share your application link with parents.',
     },
 ];
 
@@ -83,7 +86,7 @@ export default function Welcome() {
 
     return (
         <>
-            <Head title="Run your school with care" />
+            <Head title="Your school, in one simple place" />
 
             <div className="min-h-screen bg-background text-foreground">
                 {/* Header */}
@@ -132,15 +135,15 @@ export default function Welcome() {
                             <div>
                                 <p className="mb-5 inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-muted-foreground">
                                     <span className="size-2 rounded-full bg-leaf" />
-                                    From the first school day to final exams
+                                    Made in Lesotho, for Lesotho’s schools
                                 </p>
                                 <h1 className="font-display text-4xl leading-[1.08] font-semibold tracking-tight text-balance sm:text-5xl lg:text-6xl">
-                                    One calm place to run your whole school.
+                                    Your school, in one simple place.
                                 </h1>
                                 <p className="mt-6 max-w-xl text-lg text-pretty text-muted-foreground">
-                                    Attendance, results, fees and messages to
-                                    parents, for the little ones learning their
-                                    letters and the seniors preparing for exams.
+                                    Parents apply online, teachers enter marks,
+                                    report cards are ready to print, and parents
+                                    follow it all on their phone.
                                 </p>
                                 <div className="mt-8 flex flex-wrap gap-3">
                                     <Button size="lg" asChild>
@@ -178,76 +181,10 @@ export default function Welcome() {
                         </div>
                     </section>
 
-                    {/* Young and older */}
-                    <section className="border-y border-border/60 bg-card">
-                        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:py-20">
-                            <div className="max-w-2xl">
-                                <h2 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">
-                                    Made for every age in your school
-                                </h2>
-                                <p className="mt-3 text-muted-foreground">
-                                    Primary and secondary classes work
-                                    differently. The platform follows the way
-                                    your school already works.
-                                </p>
-                            </div>
-
-                            <div className="mt-10 grid gap-6 md:grid-cols-2">
-                                <article className="relative overflow-hidden rounded-2xl border border-border bg-sun-soft/60 p-6 sm:p-8">
-                                    <LittleLearnersArt className="mb-4 h-28 w-auto" />
-                                    <h3 className="font-display text-2xl font-semibold">
-                                        Little learners
-                                    </h3>
-                                    <ul className="mt-4 space-y-2.5 text-sm">
-                                        <li className="flex gap-2">
-                                            <BookOpenCheck className="mt-0.5 size-4 shrink-0 text-coral" />
-                                            One class teacher and a daily
-                                            register.
-                                        </li>
-                                        <li className="flex gap-2">
-                                            <BookOpenCheck className="mt-0.5 size-4 shrink-0 text-coral" />
-                                            Clear records of who may collect
-                                            each child.
-                                        </li>
-                                        <li className="flex gap-2">
-                                            <BookOpenCheck className="mt-0.5 size-4 shrink-0 text-coral" />
-                                            Simple progress reports that parents
-                                            understand.
-                                        </li>
-                                    </ul>
-                                </article>
-
-                                <article className="relative overflow-hidden rounded-2xl border border-border bg-sky-soft/60 p-6 sm:p-8">
-                                    <SeniorStudentsArt className="mb-4 h-28 w-auto" />
-                                    <h3 className="font-display text-2xl font-semibold">
-                                        Senior students
-                                    </h3>
-                                    <ul className="mt-4 space-y-2.5 text-sm">
-                                        <li className="flex gap-2">
-                                            <BookOpenCheck className="mt-0.5 size-4 shrink-0 text-sky" />
-                                            Subject teachers and attendance per
-                                            lesson.
-                                        </li>
-                                        <li className="flex gap-2">
-                                            <BookOpenCheck className="mt-0.5 size-4 shrink-0 text-sky" />
-                                            Tests, exams and your own grading
-                                            scale.
-                                        </li>
-                                        <li className="flex gap-2">
-                                            <BookOpenCheck className="mt-0.5 size-4 shrink-0 text-sky" />
-                                            Report cards with class position and
-                                            remarks.
-                                        </li>
-                                    </ul>
-                                </article>
-                            </div>
-                        </div>
-                    </section>
-
                     {/* Features */}
                     <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:py-20">
                         <h2 className="max-w-2xl font-display text-3xl font-semibold tracking-tight sm:text-4xl">
-                            Everything the school office does, in one place
+                            What Leseli does for your school
                         </h2>
                         <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                             {features.map((feature) => (
@@ -271,11 +208,51 @@ export default function Welcome() {
                         </div>
                     </section>
 
+                    {/* Price */}
+                    <section className="border-t border-border/60 bg-card">
+                        <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-16 sm:px-6 lg:grid-cols-2 lg:py-20">
+                            <div>
+                                <h2 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">
+                                    One simple price
+                                </h2>
+                                <p className="mt-3 text-muted-foreground">
+                                    One price for the whole school, however many
+                                    teachers and parents use it.
+                                </p>
+                            </div>
+                            <div className="rounded-3xl border-2 border-primary/30 bg-background p-6 sm:p-8">
+                                <p className="flex items-baseline gap-2">
+                                    <span className="font-display text-5xl font-semibold tracking-tight">
+                                        M500
+                                    </span>
+                                    <span className="text-muted-foreground">
+                                        a month, per school
+                                    </span>
+                                </p>
+                                <ul className="mt-6 grid gap-2.5 text-sm">
+                                    {included.map((item) => (
+                                        <li key={item} className="flex gap-2">
+                                            <Check className="mt-0.5 size-4 shrink-0 text-leaf" />
+                                            {item}
+                                        </li>
+                                    ))}
+                                </ul>
+                                {!signedIn && (
+                                    <Button size="lg" className="mt-6" asChild>
+                                        <Link href={register()}>
+                                            Set up your school
+                                        </Link>
+                                    </Button>
+                                )}
+                            </div>
+                        </div>
+                    </section>
+
                     {/* Steps */}
                     <section className="bg-primary text-primary-foreground">
                         <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:py-20">
                             <h2 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">
-                                Ready before the bell rings
+                                Ready in an afternoon
                             </h2>
                             <ol className="mt-10 grid gap-8 md:grid-cols-3">
                                 {steps.map((step, index) => (
