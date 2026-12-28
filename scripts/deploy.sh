@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # Update a server that is already set up: pulls the latest code, installs
-# packages, migrates the database and rebuilds. It does not touch nginx,
+# PHP packages, migrates the database and puts in the frontend GitHub
+# built (no Node.js needed on the server). It does not touch nginx,
 # HTTPS, the database user or .env.
 #
 #   bash scripts/deploy.sh
@@ -9,6 +10,10 @@
 # (For the first install use scripts/server-setup.sh instead.)
 
 set -euo pipefail
+
+# Read the whole script before running it: `git pull` below may change
+# this file while it runs.
+{
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$APP_DIR"
@@ -24,17 +29,25 @@ fi
 
 [[ -f .env ]] || fail "no .env here; run scripts/server-setup.sh first"
 
-# The build tools need Node.js 22.18 or newer.
-NODE_V="$(node -v 2>/dev/null | sed 's/^v//')"
-if [[ -z "$NODE_V" ]] || ! printf '%s\n%s\n' "22.18.0" "$NODE_V" | sort -V -C; then
-    fail "Node.js ${NODE_V:-is missing}; Leseli needs 22.18 or newer. Install Node 24:
-    curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
-    sudo apt-get install -y nodejs
-then run this again."
-fi
-
 say "Getting the latest code"
 git pull --ff-only
+COMMIT="$(git rev-parse HEAD)"
+
+# GitHub builds the frontend for every push (.github/workflows/build.yml)
+# and keeps it on the `build` branch. Wait for the build of this commit,
+# before taking the site down.
+say "Frontend from GitHub"
+for attempt in $(seq 1 40); do
+    git fetch -q origin build 2>/dev/null || true
+    BUILT="$(git show FETCH_HEAD:BUILT_FROM 2>/dev/null || true)"
+    [[ "$BUILT" == "$COMMIT" ]] && break
+    [[ $attempt == 40 ]] && fail "GitHub hasn't built ${COMMIT:0:7} yet (it has ${BUILT:0:7}). Check the 'build' action on GitHub, then run this again."
+    echo "Waiting for GitHub to build ${COMMIT:0:7}... ($attempt/40)"
+    sleep 15
+done
+rm -rf public/build.new
+mkdir -p public/build.new
+git archive FETCH_HEAD | tar -x -C public/build.new
 
 say "Maintenance mode on"
 php artisan down --retry=15 || true
@@ -51,8 +64,10 @@ php artisan route:clear
 php artisan migrate --force
 
 say "Frontend"
-npm ci --no-audit --no-fund
-npm run build
+rm -rf public/build.old
+[[ -d public/build ]] && mv public/build public/build.old
+mv public/build.new public/build
+rm -rf public/build.old
 
 say "Caches"
 php artisan optimize
@@ -61,3 +76,5 @@ php artisan up
 trap - EXIT
 
 say "Done. $(grep -E '^APP_URL=' .env | cut -d= -f2-) is up to date."
+exit
+}
