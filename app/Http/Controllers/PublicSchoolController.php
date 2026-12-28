@@ -6,7 +6,9 @@ use App\Http\Middleware\SetCurrentSchool;
 use App\Models\School;
 use App\Support\Constants;
 use App\Support\CurrentSchool;
+use App\Support\LinkPreview;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Laravel\Fortify\Features;
@@ -26,6 +28,7 @@ class PublicSchoolController extends Controller
         $labels = Constants::options('school_levels');
 
         return Inertia::render('public/school', [
+            'preview' => LinkPreview::forSchool($school, description: $public && $school->about ? Str::limit($school->about, 160) : null),
             'page' => [
                 'name' => $school->name,
                 'slug' => $school->slug,
@@ -82,6 +85,7 @@ class PublicSchoolController extends Controller
         $request->session()->put(SetCurrentSchool::SESSION_KEY, $school->id);
 
         return Inertia::render('auth/login', [
+            'preview' => LinkPreview::forSchool($school, __('Sign in to :school', ['school' => $school->name]), __('Parents and staff of :school sign in here.', ['school' => $school->name])),
             'canResetPassword' => Features::enabled(Features::resetPasswords()),
             'status' => $request->session()->get('status'),
             'brand' => [

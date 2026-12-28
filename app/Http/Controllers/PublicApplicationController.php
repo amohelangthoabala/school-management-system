@@ -9,6 +9,7 @@ use App\Models\School;
 use App\Models\SignInLink;
 use App\Models\User;
 use App\Support\AdmissionForm;
+use App\Support\LinkPreview;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -51,6 +52,7 @@ class PublicApplicationController extends Controller
         $fields = $this->startFields($school);
 
         return Inertia::render('public/apply', [
+            'preview' => LinkPreview::forSchool($school, __('Apply to :school', ['school' => $school->name]), __('Apply online for a place for your child at :school.', ['school' => $school->name])),
             'school' => $this->brand($school),
             'open' => self::isOpen($school),
             'window' => self::window($school),
@@ -109,6 +111,8 @@ class PublicApplicationController extends Controller
         $documents = AdmissionForm::settings($school)['documents'];
 
         return Inertia::render('public/application', [
+            // Pasted into a chat, the private link shows only the school.
+            'preview' => LinkPreview::forSchool($school, __('Application to :school', ['school' => $school->name]), __('Continue or check an application for a place at :school.', ['school' => $school->name])),
             'school' => $this->brand($school),
             'application' => [
                 'reference' => $application->reference,
@@ -223,6 +227,8 @@ class PublicApplicationController extends Controller
         abort_if($index === false, 404);
 
         return Inertia::render('public/application-step', [
+            // Pasted into a chat, the private link shows only the school.
+            'preview' => LinkPreview::forSchool($school, __('Application to :school', ['school' => $school->name]), __('Continue or check an application for a place at :school.', ['school' => $school->name])),
             'school' => $this->brand($school),
             'application' => [
                 'reference' => $application->reference,

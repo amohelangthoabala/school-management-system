@@ -57,6 +57,22 @@ class PublicSchoolTest extends TestCase
         $this->assertNotSame($a->id, session(SetCurrentSchool::SESSION_KEY));
     }
 
+    public function test_pasted_links_show_the_school_or_leseli(): void
+    {
+        $school = School::create(['name' => 'Sunrise Combined', 'logo_path' => 'schools/1/logo.png', 'verified_at' => now(), 'published_at' => now(), 'about' => 'A friendly school in Leribe.']);
+
+        // A school's page shows its own name, words and logo.
+        $this->get(route('schools.public', $school->slug))
+            ->assertSee('<meta property="og:title" content="Sunrise Combined">', false)
+            ->assertSee('<meta property="og:description" content="A friendly school in Leribe.">', false)
+            ->assertSee('<meta property="og:image" content="'.url($school->logo_url).'">', false);
+
+        // Everything else shows Leseli.
+        $this->get(route('login'))
+            ->assertSee('<meta property="og:title" content="Leseli">', false)
+            ->assertSee(asset('images/leseli-og.jpg'), false);
+    }
+
     public function test_slugs_are_unique(): void
     {
         $first = School::create(['name' => 'Sunrise']);

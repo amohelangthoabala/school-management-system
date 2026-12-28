@@ -31,8 +31,30 @@
         </style>
 
         <link rel="icon" href="/favicon.ico" sizes="any">
-        <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+        <link rel="icon" href="/favicon.png" type="image/png" sizes="192x192">
         <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+        <meta name="theme-color" content="#011756">
+
+        {{-- What a pasted link shows in WhatsApp and elsewhere (read without JavaScript). --}}
+        @php($preview = $page['props']['preview'] ?? [])
+        @php($previewTitle = $preview['title'] ?? 'Leseli')
+        @php($previewText = $preview['description'] ?? 'School management for Lesotho: applications, marks, report cards and parents in one place.')
+        <meta name="description" content="{{ $previewText }}">
+        <meta property="og:type" content="website">
+        <meta property="og:site_name" content="Leseli">
+        <meta property="og:url" content="{{ url()->current() }}">
+        <meta property="og:title" content="{{ $previewTitle }}">
+        <meta property="og:description" content="{{ $previewText }}">
+        @if (! empty($preview['image']))
+            <meta property="og:image" content="{{ $preview['image'] }}">
+            <meta name="twitter:card" content="summary">
+        @else
+            <meta property="og:image" content="{{ asset('images/leseli-og.jpg') }}">
+            <meta property="og:image:width" content="1200">
+            <meta property="og:image:height" content="630">
+            <meta property="og:image:alt" content="Leseli">
+            <meta name="twitter:card" content="summary_large_image">
+        @endif
 
         @fonts
 
