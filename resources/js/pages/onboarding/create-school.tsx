@@ -88,9 +88,12 @@ export function LevelChoices({
 export function LogoPicker({
     current,
     error,
+    onPick,
 }: {
     current?: string | null;
     error?: string;
+    /** Called with a preview address of the chosen file. */
+    onPick?: (url: string | null) => void;
 }) {
     const [preview, setPreview] = useState<string | null>(current ?? null);
 
@@ -129,7 +132,9 @@ export function LogoPicker({
                     className="sr-only"
                     onChange={(event) => {
                         const file = event.target.files?.[0];
-                        setPreview(file ? URL.createObjectURL(file) : null);
+                        const url = file ? URL.createObjectURL(file) : null;
+                        setPreview(url);
+                        onPick?.(url);
                     }}
                 />
             </label>

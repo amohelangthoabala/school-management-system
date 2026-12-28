@@ -1,8 +1,10 @@
-import { createInertiaApp } from '@inertiajs/react';
+import { createInertiaApp, router } from '@inertiajs/react';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { initializeTheme } from '@/hooks/use-appearance';
 import AppLayout from '@/layouts/app-layout';
+import { applySchoolTheme } from '@/lib/school-theme';
+import type { SchoolTheme } from '@/lib/school-theme';
 import AuthLayout from '@/layouts/auth-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 
@@ -44,3 +46,12 @@ void createInertiaApp({
 
 // This will set light / dark mode on load...
 initializeTheme();
+
+// ...and each school's own colours as people move between pages, or
+// right after saving new ones (a form that returns to the same page).
+router.on('navigate', (event) => {
+    applySchoolTheme(event.detail.page.props.theme as SchoolTheme | undefined);
+});
+router.on('success', (event) => {
+    applySchoolTheme(event.detail.page.props.theme as SchoolTheme | undefined);
+});

@@ -1,5 +1,5 @@
 import { Form, Head, Link, usePage } from '@inertiajs/react';
-import { ArrowRight, Check, PartyPopper } from 'lucide-react';
+import { ArrowRight, Check, Palette, PartyPopper } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import AppLogoIcon from '@/components/app-logo-icon';
 import Chalkboard from '@/components/chalkboard';
@@ -16,8 +16,9 @@ import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 import { LevelChoices, LogoPicker } from '@/pages/onboarding/create-school';
+import { ColourChooser, useLogoColours } from '@/pages/setup/branding';
 import { dashboard } from '@/routes';
-import { journey } from '@/routes/setup';
+import { branding, journey } from '@/routes/setup';
 import {
     calendar as saveCalendar,
     school as saveSchool,
@@ -32,7 +33,14 @@ type Step = ChalkItem & { key: StepKey };
 type Props = {
     steps: Step[];
     currentStep: StepKey | null;
-    school: { name: string; levels: string[]; logo_url: string | null };
+    school: {
+        name: string;
+        levels: string[];
+        logo_url: string | null;
+        brand_color: string | null;
+        accent_color: string | null;
+    };
+    themeDefaults: { brand: string; accent: string };
     levelOptions: Option[];
     calendar: { name: string; start_date: string; end_date: string };
     currentYear: { id: number; name: string } | null;
@@ -44,7 +52,7 @@ type Props = {
 const stepTitles: Record<StepKey, { title: string; intro: string }> = {
     school: {
         title: 'Your school',
-        intro: 'The name, logo and kind of school. This shapes the suggestions in the next steps.',
+        intro: 'The name, logo, colours and kind of school. This shapes the suggestions in the next steps.',
     },
     calendar: {
         title: 'The school calendar',
@@ -309,10 +317,9 @@ function PeopleStep({
 
 export default function Journey(props: Props) {
     const { steps, currentStep, school, levelOptions } = props;
-    const { name, flash } = usePage().props as unknown as {
-        name: string;
-        flash?: { chalk?: string };
-    };
+    const page = usePage();
+    const { name } = page.props as unknown as { name: string };
+    const flash = page.flash as { chalk?: string };
     const finished = steps.every((s) => s.done || s.skipped);
     const doneCount = steps.filter((s) => s.done).length;
     const active = steps.find((s) => s.key === currentStep);
@@ -386,11 +393,21 @@ export default function Journey(props: Props) {
                                     off is still on the board, and you can come
                                     back to it any time.
                                 </p>
-                                <Button size="lg" className="mt-8" asChild>
-                                    <Link href={dashboard()}>
-                                        Open the dashboard <ArrowRight />
-                                    </Link>
-                                </Button>
+                                <div className="mt-8 flex flex-wrap justify-center gap-3">
+                                    <Button size="lg" asChild>
+                                        <Link href={dashboard()}>
+                                            Open the dashboard <ArrowRight />
+                                        </Link>
+                                    </Button>
+                                    <Button size="lg" variant="outline" asChild>
+                                        <Link href={branding()}>
+                                            <Palette />
+                                            {school.brand_color
+                                                ? 'Change your school’s look'
+                                                : 'Choose your school’s colours'}
+                                        </Link>
+                                    </Button>
+                                </div>
                             </section>
                         ) : (
                             <>
@@ -511,12 +528,15 @@ export default function Journey(props: Props) {
                                                                                 errors.levels
                                                                             }
                                                                         />
-                                                                        <LogoPicker
-                                                                            current={
-                                                                                school.logo_url
+                                                                        <SchoolLook
+                                                                            school={
+                                                                                school
                                                                             }
-                                                                            error={
-                                                                                errors.logo
+                                                                            defaults={
+                                                                                props.themeDefaults
+                                                                            }
+                                                                            errors={
+                                                                                errors
                                                                             }
                                                                         />
                                                                         <div className="flex justify-end">
@@ -622,6 +642,64 @@ export default function Journey(props: Props) {
                         )}
                     </div>
                 </main>
+            </div>
+        </>
+    );
+}
+
+/**
+ * The logo and the school's two colours, so a new school sees its own look
+ * from the first step. The same choices live on the "School's look" page.
+ */
+function SchoolLook({
+    school,
+    defaults,
+    errors,
+}: {
+    school: Props['school'];
+    defaults: Props['themeDefaults'];
+    errors: Record<string, string | undefined>;
+}) {
+    const [logo, setLogo] = useState(school.logo_url);
+    const [brand, setBrand] = useState(school.brand_color ?? '');
+    const [accent, setAccent] = useState(school.accent_color ?? '');
+    const fromLogo = useLogoColours(logo);
+
+    return (
+        <>
+            <LogoPicker
+                current={school.logo_url}
+                error={errors.logo}
+                onPick={(url) => setLogo(url ?? school.logo_url)}
+            />
+            <div className="grid gap-4">
+                <p className="text-sm text-muted-foreground">
+                    Your colours appear on your school page and application
+                    form, across Leseli and on printouts.
+                    {fromLogo.length > 0 &&
+                        ' We picked a few from your logo.'}{' '}
+                    Leave them to use Leseli’s.
+                </p>
+                <ColourChooser
+                    title="Main colour"
+                    description="Buttons, links and headings."
+                    name="brand_color"
+                    value={brand}
+                    onChange={setBrand}
+                    fallback={defaults.brand}
+                    fromLogo={fromLogo}
+                    error={errors.brand_color}
+                />
+                <ColourChooser
+                    title="Highlight colour"
+                    description="The Apply button and other things that should stand out."
+                    name="accent_color"
+                    value={accent}
+                    onChange={setAccent}
+                    fallback={defaults.accent}
+                    fromLogo={fromLogo}
+                    error={errors.accent_color}
+                />
             </div>
         </>
     );

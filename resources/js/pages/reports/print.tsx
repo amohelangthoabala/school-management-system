@@ -117,12 +117,12 @@ export default function PrintReports({
                                         className="size-16 object-contain"
                                     />
                                 ) : (
-                                    <span className="flex size-16 items-center justify-center rounded-full border-2 border-[var(--idc-ink)] font-display text-xl font-semibold">
+                                    <span className="flex size-16 items-center justify-center rounded-full border-2 border-[var(--idc-brand)] font-display text-xl font-semibold text-[var(--idc-brand)]">
                                         {initials(school.name)}
                                     </span>
                                 )}
                                 <div className="min-w-0 flex-1">
-                                    <p className="font-display text-2xl leading-tight font-semibold">
+                                    <p className="font-display text-2xl leading-tight font-semibold text-[var(--idc-brand)]">
                                         {school.name}
                                     </p>
                                     <p className="text-xs text-[var(--idc-muted)]">
@@ -147,10 +147,10 @@ export default function PrintReports({
                             </div>
 
                             <div className="mt-3 flex h-1.5 overflow-hidden rounded-full">
-                                <span className="flex-1 bg-[var(--idc-sun)]" />
-                                <span className="flex-1 bg-[var(--idc-coral)]" />
-                                <span className="flex-1 bg-[var(--idc-leaf)]" />
-                                <span className="flex-1 bg-[var(--idc-sky)]" />
+                                <span className="flex-1 bg-[var(--idc-stripe-1)]" />
+                                <span className="flex-1 bg-[var(--idc-stripe-2)]" />
+                                <span className="flex-1 bg-[var(--idc-stripe-3)]" />
+                                <span className="flex-1 bg-[var(--idc-stripe-4)]" />
                             </div>
 
                             {/* Learner */}
@@ -193,7 +193,7 @@ export default function PrintReports({
                             {/* Marks */}
                             <table className="mt-5 w-full border-collapse text-sm">
                                 <thead>
-                                    <tr className="border-y-2 border-[var(--idc-ink)] text-left text-[10px] tracking-wider uppercase">
+                                    <tr className="border-y-2 border-[var(--idc-brand)] text-left text-[10px] tracking-wider uppercase">
                                         <th className="py-1.5 pr-2 font-semibold">
                                             Subject
                                         </th>

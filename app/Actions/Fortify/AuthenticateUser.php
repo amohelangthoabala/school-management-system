@@ -10,7 +10,7 @@ use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Fortify;
 
 /**
- * Logs a user in with either their username or their WhatsApp number.
+ * Logs a user in with their phone number, email or username.
  *
  * Phone numbers are not unique (family members may share one). If a number
  * belongs to more than one account, the user is asked for their username.
@@ -26,9 +26,11 @@ class AuthenticateUser
             return null;
         }
 
-        $user = PhoneNumber::looksLikePhone($login)
-            ? $this->findByPhone($login)
-            : User::query()->where('username', strtolower($login))->first();
+        $user = match (true) {
+            str_contains($login, '@') => User::query()->where('email', strtolower($login))->first(),
+            PhoneNumber::looksLikePhone($login) => $this->findByPhone($login),
+            default => User::query()->where('username', strtolower($login))->first(),
+        };
 
         if ($user === null || ! Hash::check($password, $user->password)) {
             return null;

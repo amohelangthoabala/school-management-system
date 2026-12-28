@@ -38,7 +38,7 @@ export default function Login({ status, canResetPassword, brand }: Props) {
                         <div className="grid gap-6">
                             <div className="grid gap-2">
                                 <Label htmlFor="login">
-                                    Username or WhatsApp number
+                                    Phone number, email or username
                                 </Label>
                                 <Input
                                     id="login"
@@ -49,7 +49,7 @@ export default function Login({ status, canResetPassword, brand }: Props) {
                                     tabIndex={1}
                                     autoComplete="username"
                                     autoCapitalize="none"
-                                    placeholder="e.g. mpho or 5812 3456"
+                                    placeholder="5812 3456, you@example.com or mpho"
                                 />
                                 <InputError message={errors.login} />
                             </div>
@@ -108,12 +108,12 @@ export default function Login({ status, canResetPassword, brand }: Props) {
                                     staff, then sends you a WhatsApp message.
                                 </p>
                                 {brand.applications_open && (
-                                    <div className="rounded-2xl border-2 border-dashed border-sun bg-sun-soft/70 p-4 text-center">
+                                    <div className="rounded-2xl border-2 border-dashed border-highlight bg-highlight/15 p-4 text-center">
                                         <p className="font-display text-lg font-semibold">
                                             New to {brand.name}?
                                         </p>
                                         <p className="mt-1 text-sm text-muted-foreground">
-                                            Apply for a place for your child
+                                            Send an application for your child
                                             online.
                                         </p>
                                         <Button
@@ -122,7 +122,7 @@ export default function Login({ status, canResetPassword, brand }: Props) {
                                             className="mt-3 w-full border-foreground/20 bg-card"
                                         >
                                             <Link href={apply(brand.slug)}>
-                                                Apply for a place
+                                                Apply for your child
                                                 <ArrowRight />
                                             </Link>
                                         </Button>
@@ -153,5 +153,5 @@ export default function Login({ status, canResetPassword, brand }: Props) {
 Login.layout = {
     title: 'Log in to your account',
     description:
-        'Enter your username or WhatsApp number and your password to log in',
+        'Enter your phone number, email or username, and your password',
 };

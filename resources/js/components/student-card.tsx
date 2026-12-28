@@ -29,10 +29,10 @@ const CARD = 'relative h-[54mm] w-[85.6mm] shrink-0 overflow-hidden';
 function CrayonStripe({ className }: { className?: string }) {
     return (
         <div className={cn('flex h-[1.2mm]', className)} aria-hidden>
-            <span className="flex-1 bg-[var(--idc-sun)]" />
-            <span className="flex-1 bg-[var(--idc-coral)]" />
-            <span className="flex-1 bg-[var(--idc-leaf)]" />
-            <span className="flex-1 bg-[var(--idc-sky)]" />
+            <span className="flex-1 bg-[var(--idc-stripe-1)]" />
+            <span className="flex-1 bg-[var(--idc-stripe-2)]" />
+            <span className="flex-1 bg-[var(--idc-stripe-3)]" />
+            <span className="flex-1 bg-[var(--idc-stripe-4)]" />
         </div>
     );
 }
@@ -47,7 +47,7 @@ function SchoolMark({ school }: { school: CardSchool }) {
             className="size-[8.5mm] shrink-0 rounded-full bg-white object-contain p-[0.6mm]"
         />
     ) : (
-        <span className="flex size-[8.5mm] shrink-0 items-center justify-center rounded-full bg-[var(--idc-sun)] font-display text-[9pt] font-bold text-[var(--idc-ink)]">
+        <span className="flex size-[8.5mm] shrink-0 items-center justify-center rounded-full bg-[var(--idc-accent)] font-display text-[9pt] font-bold text-[var(--idc-accent-text)]">
             {getInitials(school.name)}
         </span>
     );
@@ -75,7 +75,7 @@ export function CardFront({
                 'flex flex-col rounded-[3mm] bg-[var(--idc-paper)]',
             )}
         >
-            <div className="bg-[var(--idc-ink)] text-white">
+            <div className="bg-[var(--idc-brand)] text-white">
                 <div className="flex h-[12mm] items-center gap-[2mm] px-[3mm]">
                     <SchoolMark school={school} />
                     <p className="line-clamp-2 flex-1 font-display text-[8.5pt] leading-[1.15] font-semibold">

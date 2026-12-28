@@ -79,18 +79,6 @@ env_set() {
     fi
 }
 
-# Running this again with a different address would replace the HTTPS
-# site with a plain HTTP one. Updates go through deploy.sh instead.
-OLD_URL="$(env_get APP_URL || true)"
-OLD_HOST="${OLD_URL#*://}"
-OLD_HOST="${OLD_HOST%%/*}"
-if [[ "$OLD_URL" == https://* && "$OLD_HOST" != "$DOMAIN" && "${FORCE:-}" != 1 ]]; then
-    fail "this server already runs on $OLD_URL.
-  To update the app:         bash scripts/deploy.sh
-  To redo setup, same site:  sudo bash scripts/server-setup.sh $OLD_HOST
-  To really switch address:  sudo FORCE=1 bash scripts/server-setup.sh $DOMAIN"
-fi
-
 env_set APP_ENV production
 # The platform's name, unless this server was given its own.
 case "$(env_get APP_NAME)" in
@@ -101,7 +89,15 @@ env_set INERTIA_SSR_ENABLED false
 env_set DB_CONNECTION mysql
 env_set DB_HOST 127.0.0.1
 env_set DB_PORT 3306
-env_set APP_URL "http://$DOMAIN"
+# If this site already serves HTTPS, keep it: don't rewrite its nginx config.
+SITE_CONF=/etc/nginx/sites-available/school-management-system
+HAS_HTTPS=0
+grep -qs 'listen 443' "$SITE_CONF" && HAS_HTTPS=1
+if [[ $HAS_HTTPS == 1 ]]; then
+    env_set APP_URL "https://$DOMAIN"
+else
+    env_set APP_URL "http://$DOMAIN"
+fi
 
 DB_NAME="$(env_get DB_DATABASE)"
 DB_USER="$(env_get DB_USERNAME)"
@@ -170,6 +166,9 @@ as_app "npm run build"
 as_app "php artisan optimize"
 
 # ---------------------------------------------------------------------------
+if [[ $HAS_HTTPS == 1 ]]; then
+    say "nginx: keeping the existing HTTPS setup"
+else
 say "nginx: this app becomes the only site"
 
 BACKUP="/etc/nginx/disabled-sites-$(date +%Y%m%d-%H%M%S)"
@@ -203,6 +202,10 @@ server {
 
     location ~ ^/index\.php(/|\$) {
         fastcgi_pass unix:$FPM_SOCK;
+        # Laravel's asset preload (Link) and cookie headers outgrow nginx's
+        # default 4k buffer, which shows up as a 502 on some pages.
+        fastcgi_buffer_size 32k;
+        fastcgi_buffers 16 16k;
         fastcgi_split_path_info ^(.+\.php)(/.*)\$;
         include fastcgi_params;
         fastcgi_param SCRIPT_FILENAME \$realpath_root\$fastcgi_script_name;
@@ -219,6 +222,7 @@ NGINX
 ln -sf /etc/nginx/sites-available/school-management-system /etc/nginx/sites-enabled/school-management-system
 nginx -t
 systemctl reload nginx
+fi
 
 # ---------------------------------------------------------------------------
 say "PHP upload limits"

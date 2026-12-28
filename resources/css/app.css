@@ -58,6 +58,10 @@
     --color-sky: var(--sky);
     --color-sky-soft: var(--sky-soft);
     --color-ink: var(--ink);
+    /* The school's own colours (see SchoolTheme); Leseli's by default. */
+    --color-brand: var(--brand);
+    --color-highlight: var(--highlight);
+    --color-highlight-foreground: var(--highlight-foreground);
     --color-board: var(--board);
     --color-board-frame: var(--board-frame);
     --color-chalk: var(--chalk);
@@ -118,6 +122,10 @@
     --sky: oklch(0.58 0.13 240);
     --sky-soft: oklch(0.93 0.04 238);
 
+    --brand: var(--primary);
+    --highlight: var(--sun);
+    --highlight-foreground: var(--ink);
+
     /* The chalkboard: our signature object. */
     --board: oklch(0.36 0.045 160);
     --board-frame: oklch(0.55 0.08 60);
@@ -172,6 +180,8 @@
     --leaf-soft: oklch(0.29 0.045 155);
     --sky: oklch(0.74 0.1 238);
     --sky-soft: oklch(0.29 0.045 238);
+
+    --highlight-foreground: oklch(0.2 0.04 262);
 
     --board: oklch(0.32 0.04 160);
     --board-frame: oklch(0.48 0.07 60);
@@ -279,6 +289,14 @@
     --idc-leaf: oklch(0.64 0.12 155);
     --idc-sky: oklch(0.7 0.1 238);
     --idc-chalk-yellow: oklch(0.88 0.12 90);
+    /* The school's colours when it has chosen some (see SchoolTheme). */
+    --idc-brand: var(--print-brand, var(--idc-ink));
+    --idc-accent: var(--print-accent, var(--idc-sun));
+    --idc-accent-text: var(--print-accent-text, var(--idc-ink));
+    --idc-stripe-1: var(--print-stripe-1, var(--idc-sun));
+    --idc-stripe-2: var(--print-stripe-2, var(--idc-coral));
+    --idc-stripe-3: var(--print-stripe-3, var(--idc-leaf));
+    --idc-stripe-4: var(--print-stripe-4, var(--idc-sky));
     color: var(--idc-ink);
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;

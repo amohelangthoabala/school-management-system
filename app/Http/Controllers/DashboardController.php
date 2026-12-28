@@ -48,6 +48,7 @@ class DashboardController extends Controller
             ];
             $props['verified'] = $school->isVerified();
             $props['pendingApplications'] = Application::where('status', 'pending')->count();
+            $props['unfinishedApplications'] = Application::where('status', 'draft')->count();
             $props['publicPage'] = [
                 'url' => route('schools.public', $school),
                 'published' => $school->isPublic(),

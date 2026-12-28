@@ -129,7 +129,7 @@ class StudentController extends Controller
     public function show(Student $student): Response
     {
         $student->load([
-            'guardians.user:id,name,username,phone,email',
+            'guardians.user:id,name,username,phone,email,last_login_at',
             'enrollments' => fn ($q) => $q->with(['classroom:id,name', 'academicYear:id,name'])->orderByDesc('enrolled_on')->orderByDesc('id'),
         ]);
 
@@ -147,11 +147,14 @@ class StudentController extends Controller
                 'admission_date' => $student->admission_date?->toDateString(),
                 'status' => $student->status,
                 'address' => $student->address,
+                'birth_certificate_number' => $student->birth_certificate_number,
+                'admission_details' => $student->admission_details,
                 'guardians' => $student->guardians->map(fn (Guardian $guardian) => [
                     'id' => $guardian->id,
                     'name' => $guardian->user->name,
                     'username' => $guardian->user->username,
                     'phone' => $guardian->user->phone,
+                    'last_signed_in_at' => $guardian->user->last_login_at?->toIso8601String(),
                     'relationship' => $guardian->pivot->relationship,
                     'is_primary_contact' => (bool) $guardian->pivot->is_primary_contact,
                     'can_pickup' => (bool) $guardian->pivot->can_pickup,

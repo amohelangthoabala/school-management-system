@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\School;
 use App\Support\CurrentSchool;
+use App\Support\SchoolTheme;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -58,6 +59,11 @@ class HandleInertiaRequests extends Middleware
                 'is_verified' => $school->isVerified(),
                 'setup_complete' => $school->setup_completed_at !== null,
             ] : null,
+            // A public school page shows that school's colours; inside the
+            // app, the colours of the school being worked in.
+            'theme' => fn () => SchoolTheme::for(
+                $request->route('school') instanceof School ? $request->route('school') : $school,
+            ),
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
     }

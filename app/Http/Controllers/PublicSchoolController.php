@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Middleware\SetCurrentSchool;
 use App\Models\School;
 use App\Support\Constants;
+use App\Support\CurrentSchool;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -17,7 +18,7 @@ use Laravel\Fortify\Features;
  */
 class PublicSchoolController extends Controller
 {
-    public function show(School $school): Response
+    public function show(Request $request, School $school): Response
     {
         abort_if($school->status !== 'active', 404);
 
@@ -37,8 +38,40 @@ class PublicSchoolController extends Controller
                 'address' => $public ? $school->address : null,
                 'country' => $public ? $school->country : null,
                 'applications_open' => PublicApplicationController::isOpen($school),
+                'window' => $public ? PublicApplicationController::window($school) : null,
             ],
+            'ownerNote' => $this->ownerNote($request, $school),
         ]);
+    }
+
+    /**
+     * Why parents can't apply yet, for the school's own admins only.
+     * Visitors just see that the page isn't public.
+     */
+    private function ownerNote(Request $request, School $school): ?string
+    {
+        $user = $request->user();
+
+        if (! $user || PublicApplicationController::isOpen($school) || ! $user->schools()->whereKey($school->id)->exists()) {
+            return null;
+        }
+
+        $isAdmin = app(CurrentSchool::class)->runAs($school->id, function () use ($user) {
+            $user->unsetRelation('roles');
+
+            return $user->hasRole('admin');
+        });
+        $user->unsetRelation('roles');
+
+        if (! $isAdmin) {
+            return null;
+        }
+
+        return match (true) {
+            ! $school->isVerified() => 'not_verified',
+            ! $school->isPublic() => 'not_published',
+            default => $school->applicationsState(), // switched_off, not_yet or closed
+        };
     }
 
     public function login(Request $request, School $school): Response

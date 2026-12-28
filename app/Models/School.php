@@ -16,6 +16,8 @@ use Illuminate\Support\Str;
  * @property CarbonInterface|null $verified_at
  * @property CarbonInterface|null $published_at
  * @property CarbonInterface|null $setup_completed_at
+ * @property CarbonInterface|null $applications_open_on
+ * @property CarbonInterface|null $applications_close_on
  */
 class School extends Model
 {
@@ -32,6 +34,9 @@ class School extends Model
             'report_shows_position' => 'boolean',
             'test_weight' => 'integer',
             'accepts_applications' => 'boolean',
+            'applications_open_on' => 'date',
+            'applications_close_on' => 'date',
+            'admission_form' => 'array',
         ];
     }
 
@@ -72,6 +77,24 @@ class School extends Model
     public function isPublic(): bool
     {
         return $this->isVerified() && $this->published_at !== null;
+    }
+
+    /**
+     * Whether parents can apply online right now, and if not, why:
+     * open, not_public, switched_off, not_yet (before the opening date) or
+     * closed (after the closing date). Dates are whole days in Lesotho.
+     */
+    public function applicationsState(): string
+    {
+        $today = now('Africa/Maseru')->toDateString();
+
+        return match (true) {
+            ! $this->isPublic() => 'not_public',
+            ! $this->accepts_applications => 'switched_off',
+            $this->applications_open_on && $today < $this->applications_open_on->toDateString() => 'not_yet',
+            $this->applications_close_on && $today > $this->applications_close_on->toDateString() => 'closed',
+            default => 'open',
+        };
     }
 
     public function hasLevel(string $level): bool

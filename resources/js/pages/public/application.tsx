@@ -1,0 +1,447 @@
+import { Form, Head, Link } from '@inertiajs/react';
+import {
+    ArrowRight,
+    CheckCircle2,
+    Circle,
+    Clock,
+    Copy,
+    FileText,
+    MessageCircle,
+    XCircle,
+} from 'lucide-react';
+import { useEffect } from 'react';
+import { textareaClass } from '@/components/admission-field';
+import Field from '@/components/field';
+import InputError from '@/components/input-error';
+import PublicSchoolHeader from '@/components/public-school-header';
+import type { PublicBrand } from '@/components/public-school-header';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Spinner } from '@/components/ui/spinner';
+import { useClipboard } from '@/hooks/use-clipboard';
+import { rememberApplication } from '@/lib/saved-applications';
+import { cn } from '@/lib/utils';
+import { step as stepPage, submit } from '@/routes/schools/apply';
+
+type AnswerSection = {
+    key: string;
+    title: string;
+    rows: { label: string; value: string }[];
+};
+
+type Props = {
+    school: PublicBrand & { phone: string | null };
+    application: {
+        reference: string;
+        token: string;
+        status: 'draft' | 'pending' | 'documents' | 'accepted' | 'declined';
+        child: string;
+        child_first_name: string;
+        parent_first_name: string;
+        submitted_at: string | null;
+        decided_at: string | null;
+        decline_reason: string | null;
+        url: string;
+        whatsapp_self_url: string | null;
+    };
+    steps: { key: string; title: string; done: boolean }[];
+    answers: AnswerSection[];
+    declaration: string;
+    documents: string[];
+    missingDocuments: string[];
+};
+
+const formatDate = (iso: string) =>
+    new Date(iso).toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+    });
+
+export default function Application({
+    school,
+    application: a,
+    steps,
+    answers,
+    declaration,
+    documents,
+    missingDocuments,
+}: Props) {
+    const [copied, copy] = useClipboard();
+    const args = [school.slug, a.token] as const;
+    const next = steps.find((s) => !s.done);
+    const done = steps.filter((s) => s.done).length;
+
+    useEffect(
+        () =>
+            rememberApplication(school.slug, {
+                token: a.token,
+                child: a.child_first_name,
+            }),
+        [school.slug, a.token, a.child_first_name],
+    );
+
+    return (
+        <>
+            <Head title={`Application for ${a.child_first_name}`} />
+            <div className="flex min-h-svh flex-col bg-background">
+                <PublicSchoolHeader
+                    school={school}
+                    subtitle="Application for a place"
+                />
+
+                <main className="mx-auto grid w-full max-w-2xl flex-1 content-start gap-6 px-4 py-8 sm:px-6">
+                    <div>
+                        <p className="text-sm text-muted-foreground">
+                            Reference {a.reference}
+                        </p>
+                        <h1 className="font-display text-3xl font-semibold tracking-tight">
+                            Application for {a.child}
+                        </h1>
+                    </div>
+
+                    {a.status === 'draft' ? (
+                        <>
+                            <section className="grid gap-3 rounded-2xl border border-highlight bg-highlight/10 p-5">
+                                <p className="font-medium">
+                                    Keep this link to come back later
+                                </p>
+                                <p className="truncate rounded-md bg-card px-3 py-2 font-mono text-[13px]">
+                                    {a.url.replace(/^https?:\/\//, '')}
+                                </p>
+                                <div className="flex flex-wrap gap-2">
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        className="bg-card"
+                                        onClick={() => void copy(a.url)}
+                                    >
+                                        <Copy />
+                                        {copied ? 'Copied' : 'Copy link'}
+                                    </Button>
+                                    {a.whatsapp_self_url && (
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            className="bg-card"
+                                            asChild
+                                        >
+                                            <a
+                                                href={a.whatsapp_self_url}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                            >
+                                                <MessageCircle /> Send it to my
+                                                WhatsApp
+                                            </a>
+                                        </Button>
+                                    )}
+                                </div>
+                                <p className="text-xs text-muted-foreground">
+                                    Anyone with the link can see this
+                                    application, so only share it with family
+                                    you trust.
+                                </p>
+                            </section>
+
+                            <section className="rounded-2xl border border-border bg-card">
+                                <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
+                                    <h2 className="font-display text-lg font-semibold">
+                                        Steps
+                                    </h2>
+                                    <span className="text-sm text-muted-foreground tabular-nums">
+                                        {done} of {steps.length} done
+                                    </span>
+                                </div>
+                                <ol>
+                                    {steps.map((s, i) => (
+                                        <li
+                                            key={s.key}
+                                            className="border-b border-border last:border-b-0"
+                                        >
+                                            <Link
+                                                href={stepPage([
+                                                    ...args,
+                                                    s.key,
+                                                ])}
+                                                className="flex items-center gap-3 px-5 py-3 hover:bg-muted/50"
+                                            >
+                                                {s.done ? (
+                                                    <CheckCircle2 className="size-5 shrink-0 text-leaf" />
+                                                ) : (
+                                                    <Circle className="size-5 shrink-0 text-muted-foreground" />
+                                                )}
+                                                <span className="flex-1">
+                                                    {i + 1}. {s.title}
+                                                </span>
+                                                <span
+                                                    className={cn(
+                                                        'text-sm',
+                                                        s.done
+                                                            ? 'text-muted-foreground'
+                                                            : 'font-medium text-primary',
+                                                    )}
+                                                >
+                                                    {s.done ? 'Edit' : 'To do'}
+                                                </span>
+                                            </Link>
+                                        </li>
+                                    ))}
+                                </ol>
+                            </section>
+
+                            {next ? (
+                                <Button
+                                    size="lg"
+                                    asChild
+                                    className="justify-self-start"
+                                >
+                                    <Link href={stepPage([...args, next.key])}>
+                                        {done === 0 ? 'Start' : 'Continue'}:{' '}
+                                        {next.title}
+                                        <ArrowRight />
+                                    </Link>
+                                </Button>
+                            ) : (
+                                <>
+                                    <Answers sections={answers} />
+                                    {documents.length > 0 && (
+                                        <DocumentList
+                                            title="Documents to bring to the school"
+                                            documents={documents}
+                                            note="You can send the form now. The school will tell you when to bring them."
+                                        />
+                                    )}
+                                    <SendForm
+                                        action={submit.form([...args])}
+                                        declaration={declaration}
+                                        parent={a.parent_first_name}
+                                    />
+                                </>
+                            )}
+                        </>
+                    ) : (
+                        <>
+                            <Decision a={a} schoolName={school.name} />
+                            {a.status === 'documents' &&
+                                missingDocuments.length > 0 && (
+                                    <DocumentList
+                                        title="Still needed"
+                                        documents={missingDocuments}
+                                        note={
+                                            school.phone
+                                                ? `Bring them to the school office, or call ${school.phone} if you have a question.`
+                                                : 'Bring them to the school office.'
+                                        }
+                                    />
+                                )}
+                            <Answers sections={answers} />
+                        </>
+                    )}
+                </main>
+            </div>
+        </>
+    );
+}
+
+function Decision({
+    a,
+    schoolName,
+}: {
+    a: Props['application'];
+    schoolName: string;
+}) {
+    const view = {
+        pending: {
+            icon: <Clock className="size-8 text-sky" />,
+            title: 'Sent. The school is looking at it.',
+            body: `${schoolName} will reply on WhatsApp. You can come back to this page to see their answer.`,
+            tone: 'border-sky bg-sky-soft/50',
+        },
+        documents: {
+            icon: <FileText className="size-8 text-primary" />,
+            title: 'The school needs some documents',
+            body: `${schoolName} has your application. Before they can decide, they need the documents listed below.`,
+            tone: 'border-highlight bg-highlight/10',
+        },
+        accepted: {
+            icon: <CheckCircle2 className="size-8 text-leaf" />,
+            title: `${a.child_first_name} has a place`,
+            body: `${schoolName} accepted the application. They will be in touch about the first day.`,
+            tone: 'border-leaf bg-leaf-soft/50',
+        },
+        declined: {
+            icon: <XCircle className="size-8 text-coral" />,
+            title: 'No place this time',
+            body: a.decline_reason
+                ? `${schoolName}: “${a.decline_reason}”`
+                : `${schoolName} could not offer a place this time.`,
+            tone: 'border-coral bg-coral-soft/50',
+        },
+        draft: null,
+    }[a.status];
+
+    if (!view) {
+        return null;
+    }
+
+    return (
+        <section className={cn('flex gap-4 rounded-2xl border p-5', view.tone)}>
+            {view.icon}
+            <div>
+                <p className="font-display text-xl font-semibold">
+                    {view.title}
+                </p>
+                <p className="mt-1 text-sm">{view.body}</p>
+                {a.submitted_at && (
+                    <p className="mt-2 text-xs text-muted-foreground">
+                        Sent on {formatDate(a.submitted_at)}
+                        {a.decided_at &&
+                            ` · answered on ${formatDate(a.decided_at)}`}
+                    </p>
+                )}
+            </div>
+        </section>
+    );
+}
+
+function DocumentList({
+    title,
+    documents,
+    note,
+}: {
+    title: string;
+    documents: string[];
+    note: string;
+}) {
+    return (
+        <section className="rounded-2xl border border-border bg-card p-5">
+            <h2 className="flex items-center gap-2 font-display text-lg font-semibold">
+                <FileText className="size-5 text-primary" />
+                {title}
+            </h2>
+            <ul className="mt-3 grid list-disc gap-1 pl-5 text-sm">
+                {documents.map((d) => (
+                    <li key={d}>{d}</li>
+                ))}
+            </ul>
+            <p className="mt-3 text-xs text-muted-foreground">{note}</p>
+        </section>
+    );
+}
+
+function Answers({ sections }: { sections: AnswerSection[] }) {
+    return (
+        <section className="grid gap-3">
+            <h2 className="font-display text-lg font-semibold">Your answers</h2>
+            {sections.map((s) => (
+                <details
+                    key={s.key}
+                    className="group rounded-2xl border border-border bg-card"
+                >
+                    <summary className="cursor-pointer list-none px-5 py-3 font-medium marker:hidden">
+                        {s.title}
+                        <span className="ml-2 text-sm font-normal text-muted-foreground">
+                            {s.rows.length} answers
+                        </span>
+                    </summary>
+                    <dl className="grid gap-x-6 gap-y-2 border-t border-border px-5 py-4 text-sm sm:grid-cols-[minmax(0,14rem)_1fr]">
+                        {s.rows.map((r) => (
+                            <div key={r.label} className="contents">
+                                <dt className="text-muted-foreground">
+                                    {r.label}
+                                </dt>
+                                <dd className="whitespace-pre-line">
+                                    {r.value}
+                                </dd>
+                            </div>
+                        ))}
+                    </dl>
+                </details>
+            ))}
+        </section>
+    );
+}
+
+function SendForm({
+    action,
+    declaration,
+    parent,
+}: {
+    action: ReturnType<typeof submit.form>;
+    declaration: string;
+    parent: string;
+}) {
+    return (
+        <Form
+            {...action}
+            className="grid gap-4 rounded-2xl border-2 border-primary/30 bg-card p-5"
+        >
+            {({ processing, errors }) => {
+                const e = errors as Record<string, string | undefined>;
+
+                return (
+                    <>
+                        <h2 className="font-display text-xl font-semibold">
+                            Check and send
+                        </h2>
+                        <p className="text-sm text-muted-foreground">
+                            Look over your answers above. You can still edit a
+                            step before you send.
+                        </p>
+                        <Field
+                            label="Anything else the school should know"
+                            htmlFor="message"
+                            error={e.message}
+                            optional
+                        >
+                            <textarea
+                                id="message"
+                                name="message"
+                                maxLength={1000}
+                                className={textareaClass}
+                            />
+                        </Field>
+                        <blockquote className="rounded-xl bg-muted/60 px-4 py-3 text-sm whitespace-pre-line">
+                            {declaration}
+                        </blockquote>
+                        <label className="flex items-start gap-2 text-sm">
+                            <input
+                                type="checkbox"
+                                name="agree"
+                                value="1"
+                                required
+                                className="mt-0.5 size-4 accent-[var(--primary)]"
+                            />
+                            I agree with the declaration above.
+                        </label>
+                        <InputError message={e.agree} />
+                        <Field
+                            label="Your full name, as a signature"
+                            htmlFor="declaration_name"
+                            error={e.declaration_name}
+                        >
+                            <Input
+                                id="declaration_name"
+                                name="declaration_name"
+                                required
+                                autoComplete="name"
+                                placeholder={`${parent} …`}
+                            />
+                        </Field>
+                        <InputError message={e.steps} />
+                        <Button
+                            type="submit"
+                            size="lg"
+                            disabled={processing}
+                            className="justify-self-start"
+                        >
+                            {processing && <Spinner />}
+                            Send application
+                        </Button>
+                    </>
+                );
+            }}
+        </Form>
+    );
+}

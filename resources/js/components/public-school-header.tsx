@@ -28,7 +28,7 @@ export default function PublicSchoolHeader({
     action?: ReactNode;
 }) {
     return (
-        <header className="border-b border-border bg-card">
+        <header className="border-t-4 border-b border-t-brand border-b-border bg-card">
             <div className="mx-auto flex h-20 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
                 <Link
                     href={schoolPage(school.slug)}
@@ -46,7 +46,7 @@ export default function PublicSchoolHeader({
                         )}
                     </span>
                     <div className="min-w-0">
-                        <p className="truncate font-display text-xl font-semibold">
+                        <p className="truncate font-display text-xl font-semibold text-primary">
                             {school.name}
                         </p>
                         {subtitle && (

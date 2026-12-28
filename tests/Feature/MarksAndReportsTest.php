@@ -200,14 +200,17 @@ class MarksAndReportsTest extends TestCase
                 ->has('learners', 3)
                 ->has('bands', 9));
 
+        // Marks are out of the test's total; a total sent with them is ignored.
+        $test->update(['max_score' => 50]);
         $this->put(route('marks.save', [$test, $this->class, $this->maths]), [
-            'out_of' => 50,
+            'out_of' => 80,
             'marks' => [$lerato->id => 46, $tumelo->id => '31.5', $neo->id => null],
         ])->assertSessionHasNoErrors();
 
         $result = ExamResult::firstWhere('student_id', $lerato->id);
         $this->assertSame('A*', $result->grade_label); // 92%
         $this->assertSame($staff->id, $result->recorded_by);
+        $this->assertEquals(50, $result->max_score);
         $this->assertSame('C', ExamResult::firstWhere('student_id', $tumelo->id)->grade_label); // 63%
         $this->assertSame(2, ExamResult::count());
 
@@ -378,8 +381,11 @@ class MarksAndReportsTest extends TestCase
         $this->get(route('marks.show', [$test, $this->class, $this->english]))->assertNotFound();
 
         // Changing the total re-marks what was entered against it.
-        $this->put(route('marks.save', [$test, $this->class, $this->maths]), ['out_of' => 40, 'marks' => [$this->learners[0]->id => 30]]);
+        $this->put(route('marks.save', [$test, $this->class, $this->maths]), ['marks' => [$this->learners[0]->id => 30]]);
         $this->assertSame('B', ExamResult::first()->grade_label); // 75%
+
+        // The total can't drop below a mark already entered.
+        $this->put(route('marks.tests.update', $test), $fields(['max_score' => 25]))->assertSessionHasErrors('max_score');
 
         $this->put(route('marks.tests.update', $test), $fields(['max_score' => 50]))->assertSessionHasNoErrors();
         $result = ExamResult::first();

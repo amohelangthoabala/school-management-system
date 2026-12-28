@@ -1,7 +1,6 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { ArrowLeft, Save } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
-import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
@@ -41,13 +40,12 @@ export default function MarkSheet({
     exam,
     classroom,
     subject,
-    outOf: savedOutOf,
+    outOf,
     learners,
     bands,
     backUrl,
 }: Props) {
     const { errors } = usePage().props as { errors: Record<string, string> };
-    const [outOf, setOutOf] = useState(String(savedOutOf));
     const [marks, setMarks] = useState<Record<number, string>>(() =>
         Object.fromEntries(
             learners.map((l) => [
@@ -60,19 +58,18 @@ export default function MarkSheet({
     const [processing, setProcessing] = useState(false);
     const inputs = useRef<(HTMLInputElement | null)[]>([]);
 
-    const total = Number(outOf);
     const symbolFor = (value: string) => {
-        if (value === '' || !(total > 0)) {
+        if (value === '' || !(outOf > 0)) {
             return null;
         }
 
         const score = Number(value);
 
-        if (Number.isNaN(score) || score < 0 || score > total) {
+        if (Number.isNaN(score) || score < 0 || score > outOf) {
             return { invalid: true as const };
         }
 
-        const pct = (score / total) * 100;
+        const pct = (score / outOf) * 100;
         const band = bands.find((b) => pct >= b.min_percentage);
 
         return { pct, band };
@@ -87,7 +84,6 @@ export default function MarkSheet({
         router.put(
             save.url([exam.id, classroom.id, subject.id]),
             {
-                out_of: outOf,
                 marks: Object.fromEntries(
                     Object.entries(marks).map(([id, v]) => [
                         id,
@@ -129,23 +125,17 @@ export default function MarkSheet({
                 </div>
 
                 <div className="flex flex-wrap items-end gap-4 rounded-2xl border border-border bg-card p-4">
-                    <label className="grid gap-1.5 text-sm font-medium">
-                        Marked out of
-                        <Input
-                            value={outOf}
-                            onChange={(e) => {
-                                setOutOf(e.target.value);
-                                setDirty(true);
-                            }}
-                            inputMode="decimal"
-                            className="w-28 text-lg font-semibold tabular-nums"
-                        />
-                    </label>
+                    <div className="grid gap-0.5 text-sm">
+                        <span className="font-medium">Marked out of</span>
+                        <span className="font-display text-2xl font-semibold tabular-nums">
+                            {outOf}
+                        </span>
+                    </div>
                     <p className="flex-1 text-sm text-muted-foreground">
-                        Leave a box empty if the learner didn’t write. Press
-                        Enter to jump to the next learner.
+                        The same total for every learner. To change it, edit the
+                        test. Leave a box empty if the learner didn’t write.
+                        Press Enter to jump to the next learner.
                     </p>
-                    <InputError message={errors.out_of} />
                 </div>
 
                 {bands.length === 0 && (

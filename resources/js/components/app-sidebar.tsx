@@ -2,6 +2,7 @@ import { Link, usePage } from '@inertiajs/react';
 import {
     Inbox,
     Award,
+    Palette,
     BookMarked,
     CalendarRange,
     FileText,
@@ -28,7 +29,7 @@ import { dashboard } from '@/routes';
 import { index as marksIndex } from '@/routes/marks';
 import { index as reportsIndex } from '@/routes/reports';
 import { index as scalesIndex } from '@/routes/scales';
-import { classes, journey } from '@/routes/setup';
+import { branding, classes, journey } from '@/routes/setup';
 import { index as subjectsIndex } from '@/routes/setup/subjects';
 import { index as yearsIndex } from '@/routes/setup/years';
 import { index as applicationsIndex } from '@/routes/applications';
@@ -100,6 +101,7 @@ export function AppSidebar() {
         { title: 'Grades & classes', href: classes(), icon: School },
         { title: 'Subjects', href: subjectsIndex(), icon: BookMarked },
         { title: 'Marking scales', href: scalesIndex(), icon: Award },
+        { title: 'School’s look', href: branding(), icon: Palette },
     ];
 
     return (

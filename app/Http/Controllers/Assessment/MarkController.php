@@ -77,7 +77,8 @@ class MarkController extends Controller
             'exam' => ['id' => $exam->id, 'name' => $exam->name, 'term' => $exam->term?->name],
             'classroom' => ['id' => $classroom->id, 'name' => $classroom->name],
             'subject' => ['id' => $subject->id, 'name' => $subject->name, 'code' => $subject->code],
-            'outOf' => (float) ($results->first()?->max_score ?? $exam->max_score),
+            // Every mark is out of the test's total, set once on the test.
+            'outOf' => (float) $exam->max_score,
             'learners' => $students->map(fn ($student) => [
                 'id' => $student->id,
                 'full_name' => $student->full_name,
@@ -100,21 +101,20 @@ class MarkController extends Controller
         $staff = $this->authorizeSheet($request, $exam, $classroom, $subject);
         $studentIds = TermReport::learnersOf($classroom)->pluck('id')->all();
 
+        $total = (float) $exam->max_score;
         $data = $request->validate([
-            'out_of' => ['required', 'numeric', 'min:1', 'max:1000'],
             'marks' => ['array'],
-            'marks.*' => ['nullable', 'numeric', 'min:0', 'lte:out_of'],
+            'marks.*' => ['nullable', 'numeric', 'min:0', 'max:'.$total],
         ], [
-            'marks.*.lte' => __('A mark can\'t be more than the total.'),
+            'marks.*.max' => __('A mark can\'t be more than the total.'),
         ], [
-            'out_of' => 'total',
             'marks.*' => 'mark',
         ]);
 
         $scale = $classroom->gradingScale();
         $saved = 0;
 
-        DB::transaction(function () use ($data, $studentIds, $exam, $subject, $scale, $staff, &$saved) {
+        DB::transaction(function () use ($data, $studentIds, $exam, $subject, $scale, $staff, $total, &$saved) {
             foreach ($data['marks'] ?? [] as $studentId => $score) {
                 if (! in_array((int) $studentId, $studentIds, true)) {
                     continue;
@@ -129,7 +129,7 @@ class MarkController extends Controller
                 }
 
                 $result = ExamResult::firstOrNew($match);
-                $result->fill(['score' => $score, 'max_score' => $data['out_of'], 'recorded_by' => $staff?->id]);
+                $result->fill(['score' => $score, 'max_score' => $total, 'recorded_by' => $staff?->id]);
 
                 if ($scale !== null) {
                     $result->applyGrade($scale);

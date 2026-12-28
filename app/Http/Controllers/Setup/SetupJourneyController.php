@@ -15,6 +15,7 @@ use App\Models\Subject;
 use App\Models\Term;
 use App\Support\Constants;
 use App\Support\MarkingScales;
+use App\Support\SchoolTheme;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -55,7 +56,10 @@ class SetupJourneyController extends Controller
                 'name' => $school->name,
                 'levels' => $school->levels ?? [],
                 'logo_url' => $school->logo_url,
+                'brand_color' => $school->brand_color,
+                'accent_color' => $school->accent_color,
             ],
+            'themeDefaults' => ['brand' => SchoolTheme::DEFAULT_BRAND, 'accent' => SchoolTheme::DEFAULT_ACCENT],
             'levelOptions' => Constants::selectOptions('school_levels'),
             'calendar' => $this->calendarSuggestion(),
             'currentYear' => $year?->only(['id', 'name']),
@@ -80,10 +84,17 @@ class SetupJourneyController extends Controller
             'levels' => ['required', 'array', 'min:1'],
             'levels.*' => [Constants::rule('school_levels')],
             'logo' => OnboardingController::logoRules(),
+            'brand_color' => ['nullable', 'regex:'.SchoolTheme::HEX],
+            'accent_color' => ['nullable', 'regex:'.SchoolTheme::HEX],
+        ], [
+            'brand_color.regex' => __('Choose a colour, like #1a9b47.'),
+            'accent_color.regex' => __('Choose a colour, like #e9b949.'),
         ]);
 
         $school->name = $data['name'];
         $school->levels = array_values($data['levels']);
+        $school->brand_color = isset($data['brand_color']) ? strtolower($data['brand_color']) : null;
+        $school->accent_color = isset($data['accent_color']) ? strtolower($data['accent_color']) : null;
 
         if ($request->hasFile('logo')) {
             $school->logo_path = OnboardingController::storeLogo($request->file('logo'), $school);

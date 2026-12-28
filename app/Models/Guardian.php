@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToSchool;
+use App\Support\AdmissionForm;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -21,6 +22,11 @@ class Guardian extends Model
 
     protected $guarded = ['id'];
 
+    protected function casts(): array
+    {
+        return ['details' => 'array'];
+    }
+
     /**
      * @return BelongsTo<User, $this>
      */
@@ -38,5 +44,16 @@ class Guardian extends Model
             ->using(StudentGuardian::class)
             ->withPivot(['id', 'school_id', 'relationship', 'is_primary_contact', 'can_pickup', 'receives_notifications'])
             ->withTimestamps();
+    }
+
+    /**
+     * The number to message on WhatsApp, or null when the parent didn't
+     * tick WhatsApp for it. Parents added by hand weren't asked.
+     */
+    public function whatsAppNumber(): ?string
+    {
+        $reach = $this->details['reach'] ?? null;
+
+        return $reach === null || in_array('whatsapp', AdmissionForm::channels($reach), true) ? $this->user?->phone : null;
     }
 }

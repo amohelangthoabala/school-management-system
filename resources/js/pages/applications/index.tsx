@@ -1,10 +1,16 @@
 import { Head, Link, router } from '@inertiajs/react';
+import { useState } from 'react';
 import {
+    ArrowRight,
     CheckCircle2,
+    Bell,
+    CalendarClock,
+    FileCheck2,
     Copy,
     ExternalLink,
     MessageCircle,
     Phone,
+    Settings2,
     XCircle,
 } from 'lucide-react';
 import ClassPicker from '@/components/class-picker';
@@ -16,8 +22,16 @@ import PageHeader, { PageBody } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useClipboard } from '@/hooks/use-clipboard';
-import { cn } from '@/lib/utils';
-import { accept, decline, index, settings } from '@/routes/applications';
+import { cn, formatDay } from '@/lib/utils';
+import {
+    accept,
+    decline,
+    documents as askForDocuments,
+    form as formPage,
+    index,
+    office,
+    settings,
+} from '@/routes/applications';
 import { classes as setupClasses } from '@/routes/setup';
 import type { Option } from '@/types';
 
@@ -31,6 +45,8 @@ type Application = {
     previous_school: string | null;
     guardian_name: string;
     guardian_phone: string;
+    /** Null when the parent's numbers take calls and SMS only. */
+    whatsapp_phone: string | null;
     guardian_email: string | null;
     guardian_relationship: string | null;
     address: string | null;
@@ -41,17 +57,44 @@ type Application = {
     decline_reason: string | null;
     student_url: string | null;
     whatsapp_url: string | null;
+    remind_url: string | null;
+    link: string | null;
+    steps_done: number;
+    steps_total: number;
+    saved_at: string;
+    reminded_at: string | null;
+    documents_received: string[];
+    documents_requested_at: string | null;
+    documents_whatsapp_url: string | null;
+    office_notes: string | null;
+    answers: {
+        key: string;
+        title: string;
+        rows: { label: string; value: string }[];
+    }[];
 };
 
 type Props = {
-    status: 'pending' | 'accepted' | 'declined';
+    status: 'pending' | 'documents' | 'draft' | 'accepted' | 'declined';
     statuses: Option[];
     counts: Record<string, number>;
     applications: Application[];
+    documents: string[];
     placements: PlacementGrade[];
     nextAdmissionNumber: string;
     acceptsApplications: boolean;
     isOpen: boolean;
+    applicationsState:
+        | 'open'
+        | 'not_public'
+        | 'switched_off'
+        | 'not_yet'
+        | 'closed';
+    window: {
+        open_on: string | null;
+        close_on: string | null;
+        closed_note: string | null;
+    };
     applyUrl: string;
 };
 
@@ -89,10 +132,13 @@ export default function Applications({
     statuses,
     counts,
     applications,
+    documents,
     placements,
     nextAdmissionNumber,
     acceptsApplications,
     isOpen,
+    applicationsState,
+    window: dates,
     applyUrl,
 }: Props) {
     const [copied, copy] = useClipboard();
@@ -104,16 +150,31 @@ export default function Applications({
                 <PageHeader
                     title="Applications"
                     description="Parents apply from your school page. Accept a child into a class to admit them and create the parent’s account, or decline with a short reason."
+                    actions={
+                        <Button variant="outline" asChild>
+                            <Link href={formPage()}>
+                                <Settings2 /> Edit the form
+                            </Link>
+                        </Button>
+                    }
                 />
 
                 <section className="flex flex-col gap-3 rounded-2xl border border-border bg-card px-5 py-4 sm:flex-row sm:items-center">
                     <div className="min-w-0 flex-1 text-sm">
                         <p className="font-medium">
-                            {isOpen
-                                ? 'Parents can apply online'
-                                : acceptsApplications
-                                  ? 'Applications open once your school page is public'
-                                  : 'Online applications are switched off'}
+                            {
+                                {
+                                    open: dates.close_on
+                                        ? `Parents can apply online until ${formatDay(dates.close_on)}`
+                                        : 'Parents can apply online',
+                                    not_public:
+                                        'Applications open once your school page is public',
+                                    switched_off:
+                                        'Online applications are switched off',
+                                    not_yet: `Applications open on ${dates.open_on ? formatDay(dates.open_on) : ''}`,
+                                    closed: `Applications closed on ${dates.close_on ? formatDay(dates.close_on) : ''}`,
+                                }[applicationsState]
+                            }
                         </p>
                         <p className="truncate font-mono text-[13px] text-muted-foreground">
                             {applyUrl.replace(/^https?:\/\//, '')}
@@ -130,6 +191,7 @@ export default function Applications({
                                 {copied ? 'Copied' : 'Copy link'}
                             </Button>
                         )}
+                        <ApplicationDates dates={dates} />
                         <label className="flex items-center gap-2 text-sm">
                             <input
                                 type="checkbox"
@@ -178,19 +240,48 @@ export default function Applications({
                     ))}
                 </div>
 
+                {status !== 'draft' && (counts.draft ?? 0) > 0 && (
+                    <Link
+                        href={index({ query: { status: 'draft' } })}
+                        className="flex items-center gap-3 rounded-2xl border border-highlight bg-highlight/10 px-5 py-3 text-sm transition hover:bg-highlight/20"
+                    >
+                        <Bell className="size-5 shrink-0 text-primary" />
+                        <span className="min-w-0 flex-1">
+                            <span className="font-medium">
+                                {counts.draft === 1
+                                    ? '1 parent has started an application'
+                                    : `${counts.draft} parents have started an application`}
+                            </span>{' '}
+                            <span className="text-muted-foreground">
+                                but not sent it yet. See how far they got and
+                                remind them.
+                            </span>
+                        </span>
+                        <ArrowRight className="size-4 shrink-0 text-muted-foreground" />
+                    </Link>
+                )}
+
                 {applications.length === 0 ? (
                     <EmptyState
                         title={
                             status === 'pending'
-                                ? 'No applications waiting'
-                                : status === 'accepted'
-                                  ? 'None accepted yet'
-                                  : 'None declined'
+                                ? 'No new applications'
+                                : status === 'documents'
+                                  ? 'Nobody owes you documents'
+                                  : status === 'draft'
+                                    ? 'No unfinished applications'
+                                    : status === 'accepted'
+                                      ? 'None accepted yet'
+                                      : 'None declined'
                         }
                         description={
                             status === 'pending'
                                 ? 'When a parent applies from your school page, it appears here.'
-                                : undefined
+                                : status === 'documents'
+                                  ? 'When you ask a parent for missing documents, the application waits here until you decide.'
+                                  : status === 'draft'
+                                    ? 'Parents who start the form but haven’t sent it yet show here, so you can remind them.'
+                                    : undefined
                         }
                     />
                 ) : (
@@ -199,6 +290,7 @@ export default function Applications({
                             <ApplicationCard
                                 key={application.id}
                                 application={application}
+                                documents={documents}
                                 placements={placements}
                                 nextAdmissionNumber={nextAdmissionNumber}
                             />
@@ -212,10 +304,12 @@ export default function Applications({
 
 function ApplicationCard({
     application: a,
+    documents,
     placements,
     nextAdmissionNumber,
 }: {
     application: Application;
+    documents: string[];
     placements: PlacementGrade[];
     nextAdmissionNumber: string;
 }) {
@@ -231,7 +325,10 @@ function ApplicationCard({
             <div className="grid gap-4 px-5 py-4 md:grid-cols-[1fr_1fr]">
                 <div className="min-w-0">
                     <p className="text-xs text-muted-foreground">
-                        {a.reference} · received {formatDate(a.received_at)}
+                        {a.reference} ·{' '}
+                        {a.decided_at === null && a.remind_url
+                            ? `last saved ${formatDate(a.saved_at)}`
+                            : `received ${formatDate(a.received_at)}`}
                     </p>
                     <h2 className="mt-1 font-display text-xl font-semibold">
                         {a.full_name}
@@ -263,6 +360,13 @@ function ApplicationCard({
                             <Phone className="size-3.5 text-muted-foreground" />
                             {a.guardian_phone}
                         </a>
+                        <span className="text-xs text-muted-foreground">
+                            {a.whatsapp_phone === null
+                                ? 'calls and SMS only'
+                                : a.whatsapp_phone === a.guardian_phone
+                                  ? 'on WhatsApp'
+                                  : `WhatsApp ${a.whatsapp_phone}`}
+                        </span>
                         {a.guardian_email && (
                             <a
                                 href={`mailto:${a.guardian_email}`}
@@ -280,8 +384,25 @@ function ApplicationCard({
                 </div>
             </div>
 
+            {a.answers.length > 0 && <AllAnswers answers={a.answers} />}
+
+            {!a.remind_url && a.decided_at === null ? (
+                <OfficePanel application={a} documents={documents} />
+            ) : (
+                a.office_notes && (
+                    <p className="border-t border-border px-5 py-3 text-sm whitespace-pre-line">
+                        <span className="text-muted-foreground">
+                            Office notes:{' '}
+                        </span>
+                        {a.office_notes}
+                    </p>
+                )
+            )}
+
             <div className="flex flex-wrap items-center gap-2 border-t border-border bg-muted/30 px-5 py-3">
-                {a.decided_at === null ? (
+                {a.remind_url ? (
+                    <DraftActions application={a} />
+                ) : a.decided_at === null ? (
                     <>
                         <AcceptDialog
                             application={a}
@@ -310,7 +431,7 @@ function ApplicationCard({
                                 </Link>
                             </Button>
                         )}
-                        {a.whatsapp_url && (
+                        {a.whatsapp_url ? (
                             <Button variant="outline" size="sm" asChild>
                                 <a
                                     href={a.whatsapp_url}
@@ -320,11 +441,277 @@ function ApplicationCard({
                                     <MessageCircle /> Tell the parent
                                 </a>
                             </Button>
+                        ) : (
+                            a.whatsapp_phone === null && (
+                                <Button variant="outline" size="sm" asChild>
+                                    <a href={`tel:${a.guardian_phone}`}>
+                                        <Phone /> Call the parent
+                                    </a>
+                                </Button>
+                            )
                         )}
                     </>
                 )}
             </div>
         </article>
+    );
+}
+
+function AllAnswers({ answers }: { answers: Application['answers'] }) {
+    return (
+        <details className="border-t border-border">
+            <summary className="cursor-pointer px-5 py-2.5 text-sm font-medium text-primary">
+                All answers
+            </summary>
+            <div className="grid gap-4 px-5 pb-4 md:grid-cols-2">
+                {answers.map((section) => (
+                    <div
+                        key={section.key}
+                        className={cn(
+                            'rounded-xl border p-3',
+                            section.key === 'health'
+                                ? 'border-coral/40 bg-coral-soft/40'
+                                : 'border-border',
+                        )}
+                    >
+                        <p className="mb-2 text-sm font-semibold">
+                            {section.title}
+                        </p>
+                        <dl className="grid gap-1.5 text-sm">
+                            {section.rows.map((r) => (
+                                <div key={r.label}>
+                                    <dt className="text-xs text-muted-foreground">
+                                        {r.label}
+                                    </dt>
+                                    <dd className="whitespace-pre-line">
+                                        {r.value}
+                                    </dd>
+                                </div>
+                            ))}
+                        </dl>
+                    </div>
+                ))}
+            </div>
+        </details>
+    );
+}
+
+/**
+ * Office use only: which documents have arrived, the office's own notes,
+ * and a WhatsApp message asking the parent for whatever is missing.
+ */
+function OfficePanel({
+    application: a,
+    documents,
+}: {
+    application: Application;
+    documents: string[];
+}) {
+    const [received, setReceived] = useState(a.documents_received);
+    const [notes, setNotes] = useState(a.office_notes ?? '');
+    const [savingNotes, setSavingNotes] = useState(false);
+    // Documents the school has since renamed or removed stay ticked here.
+    const list = [
+        ...documents,
+        ...received.filter((d) => !documents.includes(d)),
+    ];
+    const missing = documents.filter((d) => !received.includes(d));
+
+    const toggle = (doc: string, on: boolean) => {
+        const next = on
+            ? [...received, doc]
+            : received.filter((d) => d !== doc);
+        setReceived(next);
+        router.put(
+            office.url(a.id),
+            { documents_received: next },
+            { preserveScroll: true, only: ['applications'] },
+        );
+    };
+
+    const saveNotes = () =>
+        router.put(
+            office.url(a.id),
+            { office_notes: notes },
+            {
+                preserveScroll: true,
+                only: ['applications'],
+                onStart: () => setSavingNotes(true),
+                onFinish: () => setSavingNotes(false),
+            },
+        );
+
+    const ask = () => {
+        if (a.documents_whatsapp_url) {
+            window.open(a.documents_whatsapp_url, '_blank', 'noreferrer');
+        } else if (a.whatsapp_phone === null) {
+            window.location.href = `tel:${a.guardian_phone}`;
+        }
+
+        router.put(askForDocuments.url(a.id), {}, { preserveScroll: true });
+    };
+
+    return (
+        <section className="grid gap-4 border-t border-border px-5 py-4 md:grid-cols-2">
+            <div className="grid content-start gap-2">
+                <p className="text-sm font-semibold">
+                    Documents{' '}
+                    <span className="font-normal text-muted-foreground">
+                        · office use
+                    </span>
+                </p>
+                {list.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">
+                        Your form doesn’t list any documents.{' '}
+                        <Link
+                            href={formPage()}
+                            className="text-primary underline-offset-4 hover:underline"
+                        >
+                            Add some
+                        </Link>
+                        .
+                    </p>
+                ) : (
+                    <ul className="grid gap-1.5 text-sm">
+                        {list.map((doc) => (
+                            <li key={doc}>
+                                <label className="flex items-start gap-2">
+                                    <input
+                                        type="checkbox"
+                                        checked={received.includes(doc)}
+                                        onChange={(e) =>
+                                            toggle(doc, e.target.checked)
+                                        }
+                                        className="mt-0.5 size-4 accent-[var(--primary)]"
+                                    />
+                                    {doc}
+                                </label>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                {missing.length > 0 ? (
+                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={ask}
+                            disabled={
+                                !a.documents_whatsapp_url &&
+                                a.whatsapp_phone !== null
+                            }
+                        >
+                            {a.whatsapp_phone === null ? (
+                                <Phone />
+                            ) : (
+                                <MessageCircle />
+                            )}
+                            {a.whatsapp_phone === null
+                                ? 'Call to ask for documents'
+                                : a.documents_requested_at
+                                  ? 'Remind about documents'
+                                  : 'Ask for documents on WhatsApp'}
+                        </Button>
+                        {a.documents_requested_at && (
+                            <span className="text-xs text-muted-foreground">
+                                Asked {formatDate(a.documents_requested_at)}
+                            </span>
+                        )}
+                    </div>
+                ) : (
+                    list.length > 0 && (
+                        <p className="mt-1 flex items-center gap-1.5 text-sm text-leaf">
+                            <FileCheck2 className="size-4" /> Every document is
+                            in.
+                        </p>
+                    )
+                )}
+            </div>
+            <div className="grid content-start gap-2">
+                <label
+                    htmlFor={`notes-${a.id}`}
+                    className="text-sm font-semibold"
+                >
+                    Office notes{' '}
+                    <span className="font-normal text-muted-foreground">
+                        · parents don’t see these
+                    </span>
+                </label>
+                <textarea
+                    id={`notes-${a.id}`}
+                    value={notes}
+                    maxLength={2000}
+                    placeholder="E.g. Interview on Friday at 10:00. Paid the application fee."
+                    onChange={(e) => setNotes(e.target.value)}
+                    className={textareaClass}
+                />
+                {notes !== (a.office_notes ?? '') && (
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        className="justify-self-start"
+                        onClick={saveNotes}
+                        disabled={savingNotes}
+                    >
+                        Save notes
+                    </Button>
+                )}
+            </div>
+        </section>
+    );
+}
+
+/** An application the parent hasn't sent yet: how far they got, and a nudge. */
+function DraftActions({ application: a }: { application: Application }) {
+    const ratio = a.steps_total ? a.steps_done / a.steps_total : 0;
+
+    return (
+        <>
+            <div className="flex min-w-0 flex-1 items-center gap-3 text-sm text-muted-foreground">
+                <span className="h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-muted">
+                    <span
+                        className="block h-full rounded-full bg-primary"
+                        style={{ width: `${ratio * 100}%` }}
+                    />
+                </span>
+                <span className="tabular-nums">
+                    {a.steps_done} of {a.steps_total} steps
+                </span>
+                {a.reminded_at && (
+                    <span>· reminded {formatDate(a.reminded_at)}</span>
+                )}
+            </div>
+            {a.link && (
+                <Button variant="ghost" size="sm" asChild>
+                    <a href={a.link} target="_blank" rel="noreferrer">
+                        Open their form <ExternalLink />
+                    </a>
+                </Button>
+            )}
+            {a.whatsapp_phone === null ? (
+                <Button size="sm" asChild>
+                    <a href={`tel:${a.guardian_phone}`}>
+                        <Phone /> Call to remind
+                    </a>
+                </Button>
+            ) : (
+                <Button size="sm" asChild>
+                    <a
+                        href={a.remind_url ?? '#'}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={() =>
+                            window.setTimeout(
+                                () => router.reload({ only: ['applications'] }),
+                                1500,
+                            )
+                        }
+                    >
+                        <Bell /> Remind on WhatsApp
+                    </a>
+                </Button>
+            )}
+        </>
     );
 }
 
@@ -438,3 +825,71 @@ function DeclineDialog({ application }: { application: Application }) {
 Applications.layout = {
     breadcrumbs: [{ title: 'Applications', href: index() }],
 };
+
+/**
+ * Optional dates for taking applications. With none, parents can apply all
+ * year while "Take applications" is on.
+ */
+function ApplicationDates({ dates }: { dates: Props['window'] }) {
+    return (
+        <FormDialog
+            trigger={
+                <Button variant="outline" size="sm">
+                    <CalendarClock />
+                    {dates.open_on || dates.close_on ? 'Dates' : 'Set dates'}
+                </Button>
+            }
+            title="When you take applications"
+            description="Leave both dates empty to take applications all year. Parents who already started can still finish and send after the closing date."
+            form={settings.form()}
+        >
+            {(e) => (
+                <div className="grid gap-4 sm:grid-cols-2">
+                    <Field
+                        label="Opening date"
+                        htmlFor="applications_open_on"
+                        error={e.applications_open_on}
+                        optional
+                    >
+                        <Input
+                            id="applications_open_on"
+                            name="applications_open_on"
+                            type="date"
+                            defaultValue={dates.open_on ?? ''}
+                        />
+                    </Field>
+                    <Field
+                        label="Closing date"
+                        htmlFor="applications_close_on"
+                        error={e.applications_close_on}
+                        hint="Parents can apply until the end of this day."
+                        optional
+                    >
+                        <Input
+                            id="applications_close_on"
+                            name="applications_close_on"
+                            type="date"
+                            defaultValue={dates.close_on ?? ''}
+                        />
+                    </Field>
+                    <Field
+                        label="Note for parents while applications are closed"
+                        htmlFor="applications_closed_note"
+                        error={e.applications_closed_note}
+                        className="sm:col-span-2"
+                        optional
+                    >
+                        <textarea
+                            id="applications_closed_note"
+                            name="applications_closed_note"
+                            maxLength={300}
+                            defaultValue={dates.closed_note ?? ''}
+                            placeholder="Applications for 2028 open in August. Ask at the office for the waiting list."
+                            className={textareaClass}
+                        />
+                    </Field>
+                </div>
+            )}
+        </FormDialog>
+    );
+}

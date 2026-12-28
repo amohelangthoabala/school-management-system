@@ -1,9 +1,20 @@
 import { Head, Link, usePage } from '@inertiajs/react';
-import { ArrowRight, Mail, MapPin, Phone, ShieldCheck } from 'lucide-react';
+import {
+    ArrowRight,
+    CalendarClock,
+    Info,
+    Mail,
+    MapPin,
+    Phone,
+    ShieldCheck,
+} from 'lucide-react';
 import AppLogoIcon from '@/components/app-logo-icon';
 import { EaselScene } from '@/components/illustrations';
 import { Button } from '@/components/ui/button';
+import { formatDay } from '@/lib/utils';
+import type { ApplicationWindow } from '@/lib/utils';
 import { dashboard, home } from '@/routes';
+import { index as applicationsPage } from '@/routes/applications';
 import { apply, login as schoolLogin } from '@/routes/schools';
 
 type Props = {
@@ -19,10 +30,41 @@ type Props = {
         address: string | null;
         country: string | null;
         applications_open: boolean;
+        window: ApplicationWindow | null;
     };
+    /** Why parents can't apply yet; only the school's admins get this. */
+    ownerNote: keyof typeof OWNER_NOTES | null;
 };
 
-export default function PublicSchool({ page }: Props) {
+const OWNER_NOTES = {
+    not_verified: {
+        title: 'Parents can’t apply yet: your school isn’t verified',
+        body: 'Until the Leseli team verifies your school, this page shows only your name and the sign-in button. Once it is verified, publish the page from your dashboard and the “Apply for your child” button appears here.',
+        link: { label: 'Go to your dashboard', href: dashboard() },
+    },
+    not_published: {
+        title: 'Parents can’t apply yet: your page isn’t published',
+        body: 'Your school is verified. Publish your school page from your dashboard and the “Apply for your child” button appears here.',
+        link: { label: 'Publish from your dashboard', href: dashboard() },
+    },
+    switched_off: {
+        title: 'Online applications are switched off',
+        body: 'Switch on “Take applications” on the Applications page to show the “Apply for your child” button here.',
+        link: { label: 'Open Applications', href: applicationsPage() },
+    },
+    not_yet: {
+        title: 'Applications haven’t opened yet',
+        body: 'You set an opening date for applications. Parents see when they open; the “Apply for your child” button appears on that day.',
+        link: { label: 'Change the dates', href: applicationsPage() },
+    },
+    closed: {
+        title: 'Applications have closed',
+        body: 'The closing date you set has passed. Parents who already started can still finish and send. To take more, change or clear the closing date.',
+        link: { label: 'Change the dates', href: applicationsPage() },
+    },
+} as const;
+
+export default function PublicSchool({ page, ownerNote }: Props) {
     const { auth, name } = usePage().props;
     const initials = page.name
         .split(/\s+/)
@@ -35,7 +77,7 @@ export default function PublicSchool({ page }: Props) {
         <>
             <Head title={page.name} />
             <div className="flex min-h-svh flex-col bg-background">
-                <header className="border-b border-border bg-card">
+                <header className="border-t-4 border-b border-t-brand border-b-border bg-card">
                     <div className="mx-auto flex h-20 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
                         <div className="flex min-w-0 items-center gap-3">
                             <span className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border bg-white font-display text-lg font-semibold text-ink">
@@ -50,7 +92,7 @@ export default function PublicSchool({ page }: Props) {
                                 )}
                             </span>
                             <div className="min-w-0">
-                                <p className="truncate font-display text-xl font-semibold">
+                                <p className="truncate font-display text-xl font-semibold text-primary">
                                     {page.name}
                                 </p>
                                 {page.levels.length > 0 && (
@@ -64,10 +106,10 @@ export default function PublicSchool({ page }: Props) {
                             {page.applications_open && (
                                 <Button
                                     asChild
-                                    className="hidden bg-sun text-ink hover:bg-sun/85 sm:inline-flex"
+                                    className="hidden bg-highlight text-highlight-foreground hover:bg-highlight/85 sm:inline-flex"
                                 >
                                     <Link href={apply(page.slug)}>
-                                        Apply for a place
+                                        Apply for your child
                                     </Link>
                                 </Button>
                             )}
@@ -92,6 +134,32 @@ export default function PublicSchool({ page }: Props) {
                         </div>
                     </div>
                 </header>
+
+                {ownerNote && (
+                    <div className="mx-auto mt-6 w-full max-w-5xl px-4 sm:px-6">
+                        <div className="flex gap-3 rounded-2xl border border-highlight bg-highlight/10 p-4 text-sm">
+                            <Info className="mt-0.5 size-5 shrink-0 text-primary" />
+                            <div>
+                                <p className="font-medium">
+                                    {OWNER_NOTES[ownerNote].title}
+                                </p>
+                                <p className="mt-1 text-muted-foreground">
+                                    {OWNER_NOTES[ownerNote].body}
+                                </p>
+                                <Link
+                                    href={OWNER_NOTES[ownerNote].link.href}
+                                    className="mt-2 inline-flex items-center gap-1 font-medium text-primary underline-offset-4 hover:underline"
+                                >
+                                    {OWNER_NOTES[ownerNote].link.label}
+                                    <ArrowRight className="size-4" />
+                                </Link>
+                                <p className="mt-2 text-xs text-muted-foreground">
+                                    Only your school’s admins see this note.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                )}
 
                 <main className="mx-auto grid w-full max-w-5xl flex-1 items-center gap-10 px-4 py-12 sm:px-6 lg:grid-cols-2">
                     <div>
@@ -149,21 +217,29 @@ export default function PublicSchool({ page }: Props) {
                                     {page.name}
                                 </h1>
                                 <p className="mt-4 text-muted-foreground">
-                                    This school's page isn't public yet. Parents
-                                    and staff can still sign in to see their own
-                                    information.
+                                    This school’s page isn’t public yet, so
+                                    online applications aren’t open. To ask
+                                    about a place, contact the school directly.
+                                    Parents and staff can still sign in to see
+                                    their own information.
                                 </p>
                             </>
+                        )}
+                        {page.window && !page.applications_open && (
+                            <ClosedNotice
+                                window={page.window}
+                                phone={page.phone}
+                            />
                         )}
                         <div className="mt-8 flex flex-wrap gap-3">
                             {page.applications_open && (
                                 <Button
                                     size="lg"
                                     asChild
-                                    className="bg-sun text-ink shadow-sm hover:bg-sun/85"
+                                    className="bg-highlight text-highlight-foreground shadow-sm hover:bg-highlight/85"
                                 >
                                     <Link href={apply(page.slug)}>
-                                        Apply for a place
+                                        Apply for your child
                                         <ArrowRight />
                                     </Link>
                                 </Button>
@@ -183,17 +259,43 @@ export default function PublicSchool({ page }: Props) {
                                     </Link>
                                 ) : (
                                     <Link href={schoolLogin(page.slug)}>
-                                        Sign in
+                                        Parent &amp; staff sign in
                                     </Link>
                                 )}
                             </Button>
                         </div>
-                        {page.applications_open && (
-                            <p className="mt-3 text-sm text-muted-foreground">
-                                New to the school? Apply online and the school
-                                will reply on WhatsApp.
-                            </p>
-                        )}
+                        <ul className="mt-4 space-y-1.5 text-sm text-muted-foreground">
+                            {page.applications_open && (
+                                <li>
+                                    <span className="font-medium text-foreground">
+                                        New to the school?
+                                    </span>{' '}
+                                    Apply online and the school will reply on
+                                    WhatsApp.
+                                    {page.window?.close_on && (
+                                        <>
+                                            {' '}
+                                            Applications close on{' '}
+                                            <span className="font-medium text-foreground">
+                                                {formatDay(
+                                                    page.window.close_on,
+                                                )}
+                                            </span>
+                                            .
+                                        </>
+                                    )}
+                                </li>
+                            )}
+                            {!auth.user && (
+                                <li>
+                                    <span className="font-medium text-foreground">
+                                        Parents and staff:
+                                    </span>{' '}
+                                    sign in with your phone number, email or
+                                    username.
+                                </li>
+                            )}
+                        </ul>
                     </div>
                     <EaselScene
                         items={['Register', 'Homework', 'Reports']}
@@ -213,5 +315,35 @@ export default function PublicSchool({ page }: Props) {
                 </footer>
             </div>
         </>
+    );
+}
+
+/** Why visitors can't apply right now, once the page is public. */
+function ClosedNotice({
+    window: w,
+    phone,
+}: {
+    window: ApplicationWindow;
+    phone: string | null;
+}) {
+    return (
+        <div className="mt-6 flex gap-3 rounded-2xl border border-border bg-card p-4 text-sm">
+            <CalendarClock className="mt-0.5 size-5 shrink-0 text-primary" />
+            <div>
+                <p className="font-medium">
+                    {w.state === 'not_yet' && w.open_on
+                        ? `Applications open on ${formatDay(w.open_on)}`
+                        : 'Applications are closed for now'}
+                </p>
+                {w.closed_note && (
+                    <p className="mt-1 whitespace-pre-line">{w.closed_note}</p>
+                )}
+                <p className="mt-1 text-muted-foreground">
+                    {phone
+                        ? `To ask about a place, call the school on ${phone}.`
+                        : 'To ask about a place, contact the school.'}
+                </p>
+            </div>
+        </div>
     );
 }

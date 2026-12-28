@@ -30,6 +30,7 @@ class Student extends Model
         return [
             'date_of_birth' => 'date',
             'admission_date' => 'date',
+            'admission_details' => 'array',
         ];
     }
 

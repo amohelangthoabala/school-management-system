@@ -1,7 +1,10 @@
-import { Form, Head, Link, usePage } from '@inertiajs/react';
+import { Form, Head, Link, router, usePage } from '@inertiajs/react';
 import {
     Camera,
     ArrowRightLeft,
+    Copy,
+    KeyRound,
+    MessageCircle,
     HandHeart,
     IdCard,
     Pencil,
@@ -18,12 +21,14 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
+import { useClipboard } from '@/hooks/use-clipboard';
 import { useInitials } from '@/hooks/use-initials';
 import { cards, index, show, update } from '@/routes/students';
 import { update as updatePhoto } from '@/routes/students/photo';
 import { store as storeEnrollment } from '@/routes/students/enrollments';
 import {
     destroy as destroyGuardian,
+    signInLink,
     store as storeGuardian,
     update as updateGuardian,
 } from '@/routes/students/guardians';
@@ -34,6 +39,7 @@ type GuardianLink = {
     name: string;
     username: string;
     phone: string;
+    last_signed_in_at: string | null;
     relationship: string | null;
     is_primary_contact: boolean;
     can_pickup: boolean;
@@ -62,6 +68,15 @@ type Student = {
     admission_date: string | null;
     status: string;
     address: string | null;
+    birth_certificate_number: string | null;
+    admission_details: {
+        reference: string;
+        sections: {
+            key: string;
+            title: string;
+            rows: { label: string; value: string }[];
+        }[];
+    } | null;
     guardians: GuardianLink[];
     enrollments: Enrollment[];
 };
@@ -413,7 +428,7 @@ export default function ShowStudent({
                                 school can reach the family.
                             </p>
                         ) : (
-                            <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+                            <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
                                 {student.guardians.map((g) => (
                                     <li
                                         key={g.id}
@@ -542,6 +557,10 @@ export default function ShowStudent({
                                                 confirm={`Unlink ${g.name} from ${student.first_name}? Their account stays.`}
                                             />
                                         </div>
+                                        <ParentSignIn
+                                            studentId={student.id}
+                                            guardian={g}
+                                        />
                                     </li>
                                 ))}
                             </ul>
@@ -649,8 +668,66 @@ export default function ShowStudent({
                         </section>
                     </aside>
                 </div>
+
+                {student.admission_details && (
+                    <ApplicationAnswers details={student.admission_details} />
+                )}
             </PageBody>
         </>
+    );
+}
+
+/** What the parent wrote on the application, kept as they wrote it. */
+function ApplicationAnswers({
+    details,
+}: {
+    details: NonNullable<Student['admission_details']>;
+}) {
+    const health = details.sections.find((s) => s.key === 'health');
+    const rest = details.sections.filter((s) => s.key !== 'health');
+
+    return (
+        <section className="grid gap-4 rounded-2xl border border-border bg-card p-5 sm:p-6">
+            <div>
+                <h2 className="font-display text-xl font-semibold">
+                    From the application
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                    As the parent wrote it ({details.reference}). Only the
+                    office sees this.
+                </p>
+            </div>
+            {health && (
+                <div className="rounded-xl border border-coral/40 bg-coral-soft/40 p-4">
+                    <p className="mb-2 font-semibold">Health</p>
+                    <AnswerRows rows={health.rows} />
+                </div>
+            )}
+            <div className="grid gap-4 md:grid-cols-2">
+                {rest.map((s) => (
+                    <div
+                        key={s.key}
+                        className="rounded-xl border border-border p-4"
+                    >
+                        <p className="mb-2 font-semibold">{s.title}</p>
+                        <AnswerRows rows={s.rows} />
+                    </div>
+                ))}
+            </div>
+        </section>
+    );
+}
+
+function AnswerRows({ rows }: { rows: { label: string; value: string }[] }) {
+    return (
+        <dl className="grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-[minmax(0,13rem)_1fr]">
+            {rows.map((r) => (
+                <div key={r.label} className="contents">
+                    <dt className="text-muted-foreground">{r.label}</dt>
+                    <dd className="whitespace-pre-line">{r.value}</dd>
+                </div>
+            ))}
+        </dl>
     );
 }
 
@@ -660,3 +737,91 @@ ShowStudent.layout = (props: { student: Student }) => ({
         { title: props.student.full_name, href: show(props.student.id) },
     ],
 });
+
+type SignInLinkFlash = {
+    guardian_id: number;
+    url: string;
+    message: string;
+    whatsapp_url: string | null;
+};
+
+/**
+ * Whether the parent has signed in, and a link for them to choose their
+ * password (the first time, or after forgetting it).
+ */
+function ParentSignIn({
+    studentId,
+    guardian: g,
+}: {
+    studentId: number;
+    guardian: GuardianLink;
+}) {
+    const flash = usePage().flash as { signInLink?: SignInLinkFlash };
+    const link =
+        flash?.signInLink?.guardian_id === g.id ? flash.signInLink : null;
+    const [copied, copy] = useClipboard();
+
+    return (
+        <div className="mt-3 border-t border-border pt-3 text-sm">
+            <p className="text-muted-foreground">
+                {g.last_signed_in_at
+                    ? `Last signed in ${formatDate(g.last_signed_in_at.slice(0, 10))}.`
+                    : 'Hasn’t signed in yet.'}
+            </p>
+            {link ? (
+                <div className="mt-2 grid gap-2 rounded-xl bg-highlight/10 p-3">
+                    <p>
+                        Link ready. It works once, for 14 days, and replaces any
+                        older link.
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                        {link.whatsapp_url && (
+                            <Button size="sm" asChild>
+                                <a
+                                    href={link.whatsapp_url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                >
+                                    <MessageCircle /> Send on WhatsApp
+                                </a>
+                            </Button>
+                        )}
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void copy(link.message)}
+                        >
+                            <Copy />
+                            {copied
+                                ? 'Copied'
+                                : link.whatsapp_url
+                                  ? 'Copy message'
+                                  : 'Copy message for SMS'}
+                        </Button>
+                    </div>
+                </div>
+            ) : (
+                <Button
+                    variant="outline"
+                    size="sm"
+                    className="mt-2"
+                    onClick={() =>
+                        router.post(
+                            signInLink.url({
+                                student: studentId,
+                                guardian: g.id,
+                            }),
+                            {},
+                            { preserveScroll: true },
+                        )
+                    }
+                >
+                    <KeyRound />
+                    {g.last_signed_in_at
+                        ? 'Send a new password link'
+                        : 'Send sign-in link'}
+                </Button>
+            )}
+        </div>
+    );
+}

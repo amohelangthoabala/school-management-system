@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admissions\AdmissionFormController;
 use App\Http\Controllers\Admissions\ApplicationController;
 use App\Http\Controllers\Assessment\ExamController;
 use App\Http\Controllers\Assessment\MarkController;
@@ -17,6 +18,7 @@ use App\Http\Controllers\People\StudentGuardianController;
 use App\Http\Controllers\PublicApplicationController;
 use App\Http\Controllers\PublicSchoolController;
 use App\Http\Controllers\Setup\AcademicYearController;
+use App\Http\Controllers\Setup\BrandingController;
 use App\Http\Controllers\Setup\ClassroomController;
 use App\Http\Controllers\Setup\ClassStructureController;
 use App\Http\Controllers\Setup\ClassSubjectController;
@@ -25,6 +27,7 @@ use App\Http\Controllers\Setup\SchoolPageController;
 use App\Http\Controllers\Setup\SetupJourneyController;
 use App\Http\Controllers\Setup\SubjectController;
 use App\Http\Controllers\Setup\TermController;
+use App\Http\Controllers\SignInLinkController;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
@@ -32,14 +35,24 @@ Route::inertia('/', 'welcome')->name('home');
 // Each school's own page and branded sign-in.
 Route::get('s/{school:slug}', [PublicSchoolController::class, 'show'])->name('schools.public');
 Route::get('s/{school:slug}/apply', [PublicApplicationController::class, 'create'])->name('schools.apply');
-Route::post('s/{school:slug}/apply', [PublicApplicationController::class, 'store'])->middleware('throttle:6,1')->name('schools.apply.store');
-Route::get('s/{school:slug}/apply/thanks', [PublicApplicationController::class, 'thanks'])->name('schools.apply.thanks');
+Route::post('s/{school:slug}/apply', [PublicApplicationController::class, 'start'])->middleware('throttle:apply-start')->name('schools.apply.start');
+// The parent's private link to their application (saved step by step).
+Route::prefix('s/{school:slug}/apply/{token}')->where(['token' => '[A-Za-z0-9]{40}', 'step' => '[a-z_0-9]+'])->group(function () {
+    Route::get('/', [PublicApplicationController::class, 'show'])->name('schools.apply.show');
+    Route::post('send', [PublicApplicationController::class, 'submit'])->middleware('throttle:apply-send')->name('schools.apply.submit');
+    Route::get('{step}', [PublicApplicationController::class, 'editStep'])->name('schools.apply.step');
+    Route::put('{step}', [PublicApplicationController::class, 'save'])->middleware('throttle:apply-save')->name('schools.apply.save');
+});
 Route::get('s/{school:slug}/login', [PublicSchoolController::class, 'login'])->middleware('guest')->name('schools.login');
 
 // Staff invitation links: the person registers themselves.
 Route::get('invite/{token}', [InvitationController::class, 'show'])->name('invitations.show');
 Route::post('invite/{token}', [InvitationController::class, 'accept'])->middleware('throttle:10,1')->name('invitations.accept');
 Route::get('invite/{token}/login', [InvitationController::class, 'login'])->middleware('guest')->name('invitations.login');
+
+// A parent's link from their school to choose a password.
+Route::get('welcome/{token}', [SignInLinkController::class, 'show'])->name('sign-in-links.show');
+Route::post('welcome/{token}', [SignInLinkController::class, 'store'])->middleware('throttle:10,1')->name('sign-in-links.store');
 
 Route::middleware(['auth'])->group(function () {
     // Anyone can set up their own school; they become its administrator.
@@ -97,6 +110,9 @@ Route::middleware(['auth', 'school'])->group(function () {
             Route::post('journey/subjects', [SetupJourneyController::class, 'saveSubjects'])->name('journey.subjects');
             Route::post('journey/skip', [SetupJourneyController::class, 'skip'])->name('journey.skip');
 
+            Route::get('branding', [BrandingController::class, 'show'])->name('branding');
+            Route::post('branding', [BrandingController::class, 'update'])->name('branding.update');
+
             Route::get('years', [AcademicYearController::class, 'index'])->name('years.index');
             Route::post('years', [AcademicYearController::class, 'store'])->name('years.store');
             Route::put('years/{academicYear}', [AcademicYearController::class, 'update'])->name('years.update');
@@ -130,9 +146,15 @@ Route::middleware(['auth', 'school'])->group(function () {
         Route::delete('staff/invitations/{invitation}', [StaffInvitationController::class, 'destroy'])->name('staff.invitations.destroy');
 
         Route::get('applications', [ApplicationController::class, 'index'])->name('applications.index');
+        Route::get('applications/form', [AdmissionFormController::class, 'edit'])->name('applications.form');
+        Route::put('applications/form', [AdmissionFormController::class, 'update'])->name('applications.form.update');
+        Route::get('applications/{application}/remind', [ApplicationController::class, 'remind'])->name('applications.remind');
+        Route::get('applications/{application}/tell', [ApplicationController::class, 'tell'])->name('applications.tell');
         Route::put('applications/settings', [ApplicationController::class, 'settings'])->name('applications.settings');
         Route::put('applications/{application}/accept', [ApplicationController::class, 'accept'])->name('applications.accept');
         Route::put('applications/{application}/decline', [ApplicationController::class, 'decline'])->name('applications.decline');
+        Route::put('applications/{application}/office', [ApplicationController::class, 'office'])->name('applications.office');
+        Route::put('applications/{application}/documents', [ApplicationController::class, 'askForDocuments'])->name('applications.documents');
 
         Route::get('students', [StudentController::class, 'index'])->name('students.index');
         Route::get('students/cards', [StudentCardController::class, 'index'])->name('students.cards');
@@ -145,6 +167,7 @@ Route::middleware(['auth', 'school'])->group(function () {
         Route::post('students/{student}/guardians', [StudentGuardianController::class, 'store'])->name('students.guardians.store');
         Route::put('students/{student}/guardians/{guardian}', [StudentGuardianController::class, 'update'])->name('students.guardians.update');
         Route::delete('students/{student}/guardians/{guardian}', [StudentGuardianController::class, 'destroy'])->name('students.guardians.destroy');
+        Route::post('students/{student}/guardians/{guardian}/sign-in-link', [StudentGuardianController::class, 'signInLink'])->name('students.guardians.sign-in-link');
 
         Route::post('students/{student}/enrollments', [EnrollmentController::class, 'store'])->name('students.enrollments.store');
     });

@@ -383,8 +383,8 @@ export function PendingInvitations({
     invitations: PendingInvitation[];
     canSendWhatsApp: boolean;
 }) {
-    const { flash } = usePage().props as unknown as {
-        flash?: { inviteSkipped?: { phone: string; reason: string }[] };
+    const flash = usePage().flash as {
+        inviteSkipped?: { phone: string; reason: string }[];
     };
     const skipped = flash?.inviteSkipped ?? [];
 

@@ -7,9 +7,12 @@ use App\Services\WhatsApp\CloudApiSender;
 use App\Support\CurrentSchool;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Events\Login;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -37,6 +40,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+        $this->configureRateLimits();
 
         Event::listen(Login::class, function (Login $event) {
             $event->user->forceFill(['last_login_at' => now()])->saveQuietly();
@@ -63,5 +67,16 @@ class AppServiceProvider extends ServiceProvider
                 ->uncompromised()
             : null,
         );
+    }
+
+    /**
+     * Limits for the public application form, counted per visitor and per
+     * action (so saving steps doesn't use up the limit for sending).
+     */
+    protected function configureRateLimits(): void
+    {
+        RateLimiter::for('apply-start', fn (Request $request) => Limit::perMinute(6)->by('start|'.$request->ip()));
+        RateLimiter::for('apply-save', fn (Request $request) => Limit::perMinute(60)->by('save|'.$request->ip()));
+        RateLimiter::for('apply-send', fn (Request $request) => Limit::perMinute(10)->by('send|'.$request->ip()));
     }
 }

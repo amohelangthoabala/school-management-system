@@ -128,7 +128,9 @@ return [
     ],
 
     'application_status' => [
-        'pending' => 'Waiting',
+        'pending' => 'New',
+        'documents' => 'Waiting for documents',
+        'draft' => 'Not finished',
         'accepted' => 'Accepted',
         'declined' => 'Declined',
     ],
@@ -162,6 +164,36 @@ return [
         'suspended' => 'Suspended',
         'withdrawn' => 'Withdrawn',
         'transferred' => 'Transferred',
+    ],
+
+    'lesotho_district' => [
+        'berea' => 'Berea',
+        'butha_buthe' => 'Butha-Buthe',
+        'leribe' => 'Leribe',
+        'mafeteng' => 'Mafeteng',
+        'maseru' => 'Maseru',
+        'mohales_hoek' => 'Mohale’s Hoek',
+        'mokhotlong' => 'Mokhotlong',
+        'qachas_nek' => 'Qacha’s Nek',
+        'quthing' => 'Quthing',
+        'thaba_tseka' => 'Thaba-Tseka',
+        'outside' => 'Outside Lesotho',
+    ],
+
+    // What a parent's phone number can do; decides whether the school
+    // messages them on WhatsApp or calls them.
+    // A parent can tick several.
+    'phone_reach' => [
+        'calls' => 'Calls',
+        'whatsapp' => 'WhatsApp',
+        'sms' => 'SMS',
+    ],
+
+    'contact_method' => [
+        'whatsapp' => 'WhatsApp',
+        'call' => 'Phone call',
+        'sms' => 'SMS',
+        'email' => 'Email',
     ],
 
     'guardian_relationship' => [

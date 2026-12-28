@@ -38,6 +38,9 @@
 
         @viteReactRefresh
         @vite(['resources/css/app.css', 'resources/js/app.tsx', "resources/js/pages/{$page['component']}.tsx"])
+        {{-- The school's own colours (built from validated hex values only). --}}
+        <style id="school-theme">{!! $page['props']['theme']['css'] ?? '' !!}</style>
+
         <x-inertia::head>
             <title>{{ config('app.name', 'Leseli') }}</title>
         </x-inertia::head>

@@ -44,6 +44,7 @@ type Props = {
     verified?: boolean;
     publicPage?: { url: string; published: boolean };
     pendingApplications?: number;
+    unfinishedApplications?: number;
     myClasses?: {
         id: number;
         name: string;
@@ -98,6 +99,7 @@ export default function Dashboard({
     verified,
     publicPage,
     pendingApplications,
+    unfinishedApplications,
     myClasses,
     myChildren,
 }: Props) {
@@ -152,28 +154,42 @@ export default function Dashboard({
                 )}
 
                 {/* Admin: applications waiting for a decision */}
-                {isAdmin && (pendingApplications ?? 0) > 0 && (
-                    <Link
-                        href={applicationsIndex()}
-                        className="flex items-center gap-3 rounded-2xl border border-border bg-card px-5 py-4 transition hover:bg-muted/60"
-                    >
-                        <span className="flex size-10 items-center justify-center rounded-xl bg-sun-soft">
-                            <Inbox className="size-5" />
-                        </span>
-                        <span className="min-w-0 flex-1 text-sm">
-                            <span className="block font-semibold">
-                                {pendingApplications === 1
-                                    ? '1 application waiting'
-                                    : `${pendingApplications} applications waiting`}
+                {isAdmin &&
+                    ((pendingApplications ?? 0) > 0 ||
+                        (unfinishedApplications ?? 0) > 0) && (
+                        <Link
+                            href={applicationsIndex(
+                                (pendingApplications ?? 0) > 0
+                                    ? undefined
+                                    : { query: { status: 'draft' } },
+                            )}
+                            className="flex items-center gap-3 rounded-2xl border border-border bg-card px-5 py-4 transition hover:bg-muted/60"
+                        >
+                            <span className="flex size-10 items-center justify-center rounded-xl bg-sun-soft">
+                                <Inbox className="size-5" />
                             </span>
-                            <span className="text-muted-foreground">
-                                Parents applied from your school page. Accept or
-                                decline them.
+                            <span className="min-w-0 flex-1 text-sm">
+                                <span className="block font-semibold">
+                                    {(pendingApplications ?? 0) > 0
+                                        ? pendingApplications === 1
+                                            ? '1 application waiting'
+                                            : `${pendingApplications} applications waiting`
+                                        : unfinishedApplications === 1
+                                          ? '1 parent is filling in an application'
+                                          : `${unfinishedApplications} parents are filling in applications`}
+                                </span>
+                                <span className="text-muted-foreground">
+                                    {(pendingApplications ?? 0) > 0
+                                        ? 'Parents applied from your school page. Accept or decline them.'
+                                        : 'They started on your school page but haven’t sent it yet. You can remind them.'}
+                                    {(pendingApplications ?? 0) > 0 &&
+                                        (unfinishedApplications ?? 0) > 0 &&
+                                        ` ${unfinishedApplications} more not finished yet.`}
+                                </span>
                             </span>
-                        </span>
-                        <ChevronRight className="size-4 text-muted-foreground" />
-                    </Link>
-                )}
+                            <ChevronRight className="size-4 text-muted-foreground" />
+                        </Link>
+                    )}
 
                 {/* Admin: the school's public page */}
                 {isAdmin && publicPage && (

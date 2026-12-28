@@ -45,6 +45,18 @@ class AuthenticationTest extends TestCase
         $this->assertAuthenticatedAs($user);
     }
 
+    public function test_users_can_authenticate_with_their_email()
+    {
+        $user = User::factory()->create(['email' => 'mpho@example.com']);
+
+        $this->post(route('login.store'), [
+            'login' => ' Mpho@Example.com ',
+            'password' => 'password',
+        ]);
+
+        $this->assertAuthenticatedAs($user);
+    }
+
     public function test_usernames_are_not_case_sensitive()
     {
         $user = User::factory()->create(['username' => 'mpho']);

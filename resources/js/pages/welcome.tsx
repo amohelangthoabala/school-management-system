@@ -169,8 +169,8 @@ export default function Welcome() {
                                     )}
                                 </div>
                                 <p className="mt-4 text-sm text-muted-foreground">
-                                    Sign in with your username or WhatsApp
-                                    number.
+                                    Sign in with your phone number, email or
+                                    username.
                                 </p>
                             </div>
 

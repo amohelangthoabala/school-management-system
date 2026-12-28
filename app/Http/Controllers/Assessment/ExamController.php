@@ -57,7 +57,7 @@ class ExamController extends Controller
             $exam->classrooms()->sync($classroomIds);
 
             if ($oldTotal !== (float) $exam->max_score) {
-                $this->regrade($exam, $oldTotal);
+                $this->regrade($exam);
             }
         });
 
@@ -178,6 +178,7 @@ class ExamController extends Controller
         }
 
         $isExam = $request->input('kind') === 'exam';
+        $highest = (float) ($exam?->results()->max('score') ?? 0);
 
         $data = $request->validate([
             'term_id' => ['required', $this->existsInSchool('terms')],
@@ -192,7 +193,9 @@ class ExamController extends Controller
                     ->where('subject_id', $request->input('subject_id') ?: null)
                     ->ignore($exam?->id),
             ],
-            'max_score' => ['required', 'numeric', 'min:1', 'max:1000'],
+            // Marks already entered must still fit under the total.
+            'max_score' => ['required', 'numeric', 'min:1', 'max:1000', fn ($attribute, $value, $fail) => (float) $value >= $highest
+                ?: $fail(__('Some marks are higher than this. The highest is :mark.', ['mark' => $highest + 0]))],
             'start_date' => ['nullable', 'date'],
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
             'classrooms' => ['required', 'array', 'min:1'],
@@ -238,16 +241,15 @@ class ExamController extends Controller
     }
 
     /**
-     * When the total changes, marks that were out of the old total are now
-     * out of the new one, and get their symbol again.
+     * When the total changes, every mark is now out of the new one and gets
+     * its symbol again.
      */
-    private function regrade(Exam $exam, float $oldTotal): void
+    private function regrade(Exam $exam): void
     {
         foreach ($exam->classrooms as $classroom) {
             $scale = $classroom->gradingScale();
             $results = ExamResult::query()
                 ->where('exam_id', $exam->id)
-                ->where('max_score', $oldTotal)
                 ->whereIn('student_id', TermReport::learnersOf($classroom)->pluck('id'))
                 ->get();
 
