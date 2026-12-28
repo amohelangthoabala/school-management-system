@@ -4,6 +4,7 @@ import {
     ClipboardList,
     GraduationCap,
     Megaphone,
+    MessageCircle,
     Palette,
     Smartphone,
     Users,
@@ -57,6 +58,9 @@ const features: {
         tone: 'bg-muted text-muted-foreground',
     },
 ];
+
+/** Leseli's own WhatsApp, for schools asking about the pilot. */
+const talkToUs = `https://wa.me/26662552155?text=${encodeURIComponent('Hello, I’d like to know more about Leseli for our school.')}`;
 
 const included = [
     'Every teacher and every parent',
@@ -247,13 +251,29 @@ export default function Welcome() {
                                     Prices after the pilot will be shared with
                                     schools well in advance.
                                 </p>
-                                {!signedIn && (
-                                    <Button size="lg" className="mt-6" asChild>
-                                        <Link href={register()}>
-                                            Set up your school
-                                        </Link>
+                                <div className="mt-6 flex flex-wrap gap-3">
+                                    <Button size="lg" asChild>
+                                        <a
+                                            href={talkToUs}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                        >
+                                            <MessageCircle /> Talk to us on
+                                            WhatsApp
+                                        </a>
                                     </Button>
-                                )}
+                                    {!signedIn && (
+                                        <Button
+                                            size="lg"
+                                            variant="outline"
+                                            asChild
+                                        >
+                                            <Link href={register()}>
+                                                Set up your school
+                                            </Link>
+                                        </Button>
+                                    )}
+                                </div>
                             </div>
                         </div>
                     </section>
