@@ -212,12 +212,19 @@ export default function Welcome() {
                     <section className="border-t border-border/60 bg-card">
                         <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-16 sm:px-6 lg:grid-cols-2 lg:py-20">
                             <div>
+                                <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-border bg-background px-3 py-1 text-xs font-medium text-muted-foreground">
+                                    <span className="size-2 rounded-full bg-sun" />
+                                    Pilot
+                                </p>
                                 <h2 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">
-                                    One simple price
+                                    Leseli is in its pilot
                                 </h2>
                                 <p className="mt-3 text-muted-foreground">
-                                    One price for the whole school, however many
-                                    teachers and parents use it.
+                                    We’re building Leseli together with our
+                                    first schools. During the pilot each school
+                                    pays a small amount that keeps Leseli
+                                    running: the server, WhatsApp messages and
+                                    email.
                                 </p>
                             </div>
                             <div className="rounded-3xl border-2 border-primary/30 bg-background p-6 sm:p-8">
@@ -229,6 +236,9 @@ export default function Welcome() {
                                         a month, per school
                                     </span>
                                 </p>
+                                <p className="mt-1 text-sm font-medium">
+                                    Pilot price
+                                </p>
                                 <ul className="mt-6 grid gap-2.5 text-sm">
                                     {included.map((item) => (
                                         <li key={item} className="flex gap-2">
@@ -237,6 +247,10 @@ export default function Welcome() {
                                         </li>
                                     ))}
                                 </ul>
+                                <p className="mt-5 text-xs text-muted-foreground">
+                                    The price may change after the pilot. We’ll
+                                    tell schools well before it does.
+                                </p>
                                 {!signedIn && (
                                     <Button size="lg" className="mt-6" asChild>
                                         <Link href={register()}>
