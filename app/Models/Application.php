@@ -17,6 +17,9 @@ class Application extends Model
 {
     use BelongsToSchool;
 
+    /** Statuses of an imported learner's record (see isExisting). */
+    public const EXISTING = ['update', 'checked'];
+
     protected $guarded = ['id'];
 
     protected function casts(): array
@@ -51,6 +54,17 @@ class Application extends Model
     public function isUndecided(): bool
     {
         return in_array($this->status, ['pending', 'documents'], true);
+    }
+
+    /**
+     * A learner who was already at the school when it joined Leseli: the
+     * office imported them, and the parent checks their details from this
+     * link ("update" until they send it, then "checked"). These never show
+     * among the applications.
+     */
+    public function isExisting(): bool
+    {
+        return in_array($this->status, self::EXISTING, true);
     }
 
     /**

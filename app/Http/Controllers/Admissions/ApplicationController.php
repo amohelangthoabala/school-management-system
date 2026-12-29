@@ -2,14 +2,13 @@
 
 namespace App\Http\Controllers\Admissions;
 
-use App\Actions\People\CreateGuardian;
+use App\Actions\People\SaveParentAnswers;
 use App\Http\Controllers\Concerns\ScopesToSchool;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\People\StudentController;
 use App\Http\Controllers\PublicApplicationController;
 use App\Models\Application;
 use App\Models\Classroom;
-use App\Models\Guardian;
 use App\Models\School;
 use App\Models\SignInLink;
 use App\Models\Student;
@@ -137,7 +136,7 @@ class ApplicationController extends Controller
         ];
     }
 
-    public function accept(Request $request, Application $application, CreateGuardian $createGuardian): RedirectResponse
+    public function accept(Request $request, Application $application, SaveParentAnswers $saveParent): RedirectResponse
     {
         abort_unless($application->isUndecided(), 409);
 
@@ -149,7 +148,7 @@ class ApplicationController extends Controller
         $school = School::findOrFail($this->schoolId());
         $answers = AdmissionForm::values($application);
 
-        $student = DB::transaction(function () use ($application, $data, $createGuardian, $request, $school, $answers) {
+        $student = DB::transaction(function () use ($application, $data, $saveParent, $request, $school, $answers) {
             $district = Constants::label('lesotho_district', $answers['district'] ?? null);
 
             $student = Student::create([
@@ -176,11 +175,11 @@ class ApplicationController extends Controller
 
             StudentController::enroll($student, Classroom::findOrFail($data['classroom_id']));
 
-            $guardian = $this->admitParent($createGuardian, $answers, 'guardian');
+            $guardian = $saveParent->handle($answers, 'guardian');
             StudentController::link($student, $guardian, ['relationship' => $application->guardian_relationship], true);
 
             if (($answers['guardian2_name'] ?? '') !== '' && ($answers['guardian2_phone'] ?? '') !== '') {
-                $second = $this->admitParent($createGuardian, $answers, 'guardian2');
+                $second = $saveParent->handle($answers, 'guardian2');
                 StudentController::link($student, $second, ['relationship' => $answers['guardian2_relationship'] ?? null]);
             }
 
@@ -315,30 +314,6 @@ class ApplicationController extends Controller
      *
      * @param  array<string, string>  $answers
      */
-    private function admitParent(CreateGuardian $createGuardian, array $answers, string $prefix): Guardian
-    {
-        $guardian = $createGuardian->handle([
-            'name' => $answers["{$prefix}_name"],
-            'phone' => $answers["{$prefix}_phone"],
-            'email' => $answers["{$prefix}_email"] ?? null,
-            'occupation' => $answers["{$prefix}_occupation"] ?? null,
-        ]);
-
-        $extra = collect(['reach', 'alt_phone', 'chief', 'chief_phone', 'postal_address', 'employer', 'work_phone', 'contact_method'])
-            ->mapWithKeys(fn ($key) => [$key => $answers["{$prefix}_{$key}"] ?? null])
-            ->filter()
-            ->all();
-
-        $guardian->fill([
-            'national_id' => $guardian->national_id ?: ($answers["{$prefix}_id_number"] ?? null),
-            'address' => $guardian->address ?: ($answers["{$prefix}_address"] ?? null),
-            'occupation' => $guardian->occupation ?: ($answers["{$prefix}_occupation"] ?? null),
-            'details' => [...($guardian->details ?? []), ...$extra],
-        ])->save();
-
-        return $guardian;
-    }
-
     /**
      * A WhatsApp message asking the parent for the documents the office
      * hasn't ticked off yet.

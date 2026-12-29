@@ -72,6 +72,7 @@ type Student = {
     birth_certificate_number: string | null;
     admission_details: {
         reference: string;
+        from_parent?: boolean;
         sections: {
             key: string;
             title: string;
@@ -690,11 +691,15 @@ function ApplicationAnswers({
         <section className="grid gap-4 rounded-2xl border border-border bg-card p-5 sm:p-6">
             <div>
                 <h2 className="font-display text-xl font-semibold">
-                    From the application
+                    {details.from_parent
+                        ? 'From the parent'
+                        : 'From the application'}
                 </h2>
                 <p className="text-sm text-muted-foreground">
-                    As the parent wrote it ({details.reference}). Only the
-                    office sees this.
+                    {details.from_parent
+                        ? 'As the parent checked and wrote it.'
+                        : `As the parent wrote it (${details.reference}).`}{' '}
+                    Only the office sees this.
                 </p>
             </div>
             {health && (

@@ -15,6 +15,7 @@ import type { Option } from '@/types';
 type Props = {
     school: PublicBrand & { phone: string | null };
     application: {
+        existing: boolean;
         reference: string;
         token: string;
         child_first_name: string;
@@ -65,7 +66,9 @@ export default function ApplicationStep({
                 ? {
                       title: `Finishing ${child}’s details`,
                       text: step.description,
-                      folded: `${child}’s name and grade`,
+                      folded: application.existing
+                          ? `${child}’s name`
+                          : `${child}’s name and grade`,
                   }
                 : {
                       title: step.title,
@@ -87,11 +90,17 @@ export default function ApplicationStep({
 
     return (
         <>
-            <Head title={`${step.title}: application`} />
+            <Head
+                title={`${step.title}: ${application.existing ? `${child}’s details` : 'application'}`}
+            />
             <div className="flex min-h-svh flex-col bg-background">
                 <PublicSchoolHeader
                     school={school}
-                    subtitle={`Application for ${application.child_first_name} · ${application.reference}`}
+                    subtitle={
+                        application.existing
+                            ? `${child}’s details`
+                            : `Application for ${child} · ${application.reference}`
+                    }
                 />
 
                 <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-8 sm:px-6">

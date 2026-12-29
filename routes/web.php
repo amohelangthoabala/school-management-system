@@ -11,6 +11,7 @@ use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\Parents\ChildController;
 use App\Http\Controllers\People\EnrollmentController;
+use App\Http\Controllers\People\LearnerImportController;
 use App\Http\Controllers\People\StaffController;
 use App\Http\Controllers\People\StaffInvitationController;
 use App\Http\Controllers\People\StudentCardController;
@@ -169,6 +170,10 @@ Route::middleware(['auth', 'school'])->group(function () {
 
         Route::get('students', [StudentController::class, 'index'])->name('students.index');
         Route::get('students/cards', [StudentCardController::class, 'index'])->name('students.cards');
+        Route::get('students/import', [LearnerImportController::class, 'index'])->name('students.import');
+        Route::post('students/import', [LearnerImportController::class, 'store'])->name('students.import.store');
+        Route::get('students/import/template', [LearnerImportController::class, 'template'])->name('students.import.template');
+        Route::get('students/import/{application}/send', [LearnerImportController::class, 'send'])->name('students.import.send');
         Route::get('students/create', [StudentController::class, 'create'])->name('students.create');
         Route::post('students', [StudentController::class, 'store'])->name('students.store');
         Route::get('students/{student}', [StudentController::class, 'show'])->name('students.show');

@@ -32,6 +32,16 @@ final class AdmissionForm
         'guardian_relationship', 'message',
     ];
 
+    /**
+     * Not asked about a learner already at the school (their parent checks
+     * the details the office imported): where they were before, and the
+     * grade they're applying for.
+     */
+    public const NOT_FOR_EXISTING = [
+        'grade_level_id', 'been_to_school', 'previous_school', 'previous_school_location',
+        'last_grade', 'leaving_reason', 'repeated_grade', 'instruction_language',
+    ];
+
     /** Steps the school can leave out entirely. */
     public const OPTIONAL_SECTIONS = ['second_parent', 'emergency'];
 
@@ -354,9 +364,10 @@ final class AdmissionForm
      *
      * @return list<array{key: string, title: string, description: string, fields: list<array<string, mixed>>}>
      */
-    public static function steps(School $school): array
+    public static function steps(School $school, bool $existing = false): array
     {
         $settings = self::settings($school);
+        $words = $existing ? self::existingWords() : [];
         $steps = [];
 
         $own = self::ownStep($settings);
@@ -375,6 +386,12 @@ final class AdmissionForm
             $fields = [];
 
             foreach ($section['fields'] as $f) {
+                if ($existing && in_array($f['key'], self::NOT_FOR_EXISTING, true)) {
+                    continue;
+                }
+
+                $f = [...$f, ...($words['fields'][$f['key']] ?? [])];
+
                 if ($f['key'] === 'has_second_parent') {
                     // asked whenever the step is on
                 } elseif ($section['key'] === 'second_parent') {
@@ -396,7 +413,7 @@ final class AdmissionForm
             $fields = self::withoutMissingConditions($fields);
 
             if ($fields !== []) {
-                $steps[] = [...Arr::only($section, ['key', 'title', 'description']), 'fields' => $fields];
+                $steps[] = [...Arr::only($section, ['key', 'title', 'description']), ...($words['sections'][$section['key']] ?? []), 'fields' => $fields];
             }
         }
 
@@ -405,6 +422,26 @@ final class AdmissionForm
         }
 
         return $steps;
+    }
+
+    /**
+     * Words for a parent checking the details of a child who is already at
+     * the school, in place of the ones about applying.
+     *
+     * @return array{sections: array<string, array<string, string>>, fields: array<string, array<string, mixed>>}
+     */
+    private static function existingWords(): array
+    {
+        return [
+            'sections' => [
+                'parent' => ['description' => 'This phone number is your sign-in to see your child’s reports and school messages.'],
+                'second_parent' => ['description' => 'The child’s other parent or a guardian the school should know about. They get their own sign-in.'],
+                'history' => ['title' => 'Learning', 'description' => 'So the teachers know how to help.'],
+            ],
+            'fields' => [
+                'has_second_parent' => ['label' => 'Is there another parent or guardian the school should know about?', 'hint' => null],
+            ],
+        ];
     }
 
     /**
@@ -696,7 +733,7 @@ final class AdmissionForm
         $values = [...self::values($application), ...self::derived($application->grade_level_id, $school)];
         $saved = $application->details['_saved_steps'] ?? [];
 
-        return collect(self::steps($school))->mapWithKeys(function (array $step) use ($values, $saved) {
+        return collect(self::steps($school, $application->isExisting()))->mapWithKeys(function (array $step) use ($values, $saved) {
             $missing = collect(self::showing($step['fields'], $values))->contains(fn ($f) => $f['required'] && ($values[$f['key']] ?? '') === '');
 
             foreach (['guardian2', 'emergency1', 'emergency2'] as $p) {

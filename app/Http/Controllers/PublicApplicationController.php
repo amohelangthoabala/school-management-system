@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\People\CheckLearnerDetails;
 use App\Concerns\PasswordValidationRules;
 use App\Http\Middleware\SetCurrentSchool;
 use App\Models\Application;
@@ -105,19 +106,20 @@ class PublicApplicationController extends Controller
     public function show(School $school, string $token): Response
     {
         $application = $this->find($school, $token);
-        $steps = AdmissionForm::steps($school);
+        $steps = AdmissionForm::steps($school, $application->isExisting());
         $progress = AdmissionForm::progress($application, $school);
         $url = route('schools.apply.show', [$school, $application->token]);
         $documents = AdmissionForm::settings($school)['documents'];
 
         return Inertia::render('public/application', [
             // Pasted into a chat, the private link shows only the school.
-            'preview' => LinkPreview::forSchool($school, __('Application to :school', ['school' => $school->name]), __('Continue or check an application for a place at :school.', ['school' => $school->name])),
+            'preview' => $this->preview($application, $school),
             'school' => $this->brand($school),
             'application' => [
                 'reference' => $application->reference,
                 'token' => $application->token,
                 'status' => $application->status,
+                'existing' => $application->isExisting(),
                 'child' => $application->full_name,
                 'child_first_name' => $application->first_name,
                 'parent_first_name' => strtok($application->guardian_name, ' '),
@@ -125,7 +127,7 @@ class PublicApplicationController extends Controller
                 'decided_at' => $application->decided_at?->toIso8601String(),
                 'decline_reason' => $application->status === 'declined' ? $application->decline_reason : null,
                 'url' => $url,
-                'whatsapp_self_url' => $application->whatsAppNumber() === null ? null : 'https://wa.me/'.ltrim($application->whatsAppNumber(), '+').'?text='.rawurlencode(__('My application for :child at :school. Continue it here: :url', [
+                'whatsapp_self_url' => $application->whatsAppNumber() === null ? null : 'https://wa.me/'.ltrim($application->whatsAppNumber(), '+').'?text='.rawurlencode(__($application->isExisting() ? ':child’s details for :school. Continue here: :url' : 'My application for :child at :school. Continue it here: :url', [
                     'child' => $application->first_name, 'school' => $school->name, 'url' => $url,
                 ])),
             ],
@@ -177,14 +179,19 @@ class PublicApplicationController extends Controller
     {
         $id = $application->details['_parent_user_id'] ?? null;
 
-        return $application->status === 'accepted' && $application->student_id && $id ? User::find($id) : null;
+        return in_array($application->status, ['accepted', 'checked'], true) && $application->student_id && $id ? User::find($id) : null;
     }
 
-    /** Only someone who has never signed in, and only in the first days. */
+    /**
+     * Only someone who has never signed in, and only in the first days
+     * after the decision (or after the school sent the link).
+     */
     private function canChoosePassword(Application $application, User $parent): bool
     {
+        $since = collect([$application->decided_at, $application->reminded_at])->filter()->max();
+
         return $parent->last_login_at === null
-            && $application->decided_at?->isAfter(now()->subDays(SignInLink::DAYS_VALID));
+            && $since?->isAfter(now()->subDays(SignInLink::DAYS_VALID));
     }
 
     /**
@@ -218,19 +225,20 @@ class PublicApplicationController extends Controller
     {
         $application = $this->find($school, $token);
 
-        if ($application->status !== 'draft') {
+        if (! $this->isOpenForAnswers($application)) {
             return to_route('schools.apply.show', [$school, $token]);
         }
 
-        $steps = AdmissionForm::steps($school);
+        $steps = AdmissionForm::steps($school, $application->isExisting());
         $index = collect($steps)->search(fn ($s) => $s['key'] === $step);
         abort_if($index === false, 404);
 
         return Inertia::render('public/application-step', [
             // Pasted into a chat, the private link shows only the school.
-            'preview' => LinkPreview::forSchool($school, __('Application to :school', ['school' => $school->name]), __('Continue or check an application for a place at :school.', ['school' => $school->name])),
+            'preview' => $this->preview($application, $school),
             'school' => $this->brand($school),
             'application' => [
+                'existing' => $application->isExisting(),
                 'reference' => $application->reference,
                 'token' => $application->token,
                 'child_first_name' => $application->first_name,
@@ -253,9 +261,9 @@ class PublicApplicationController extends Controller
     public function save(Request $request, School $school, string $token, string $step): RedirectResponse
     {
         $application = $this->find($school, $token);
-        abort_unless($application->status === 'draft', 409);
+        abort_unless($this->isOpenForAnswers($application), 409);
 
-        $steps = AdmissionForm::steps($school);
+        $steps = AdmissionForm::steps($school, $application->isExisting());
         $index = collect($steps)->search(fn ($s) => $s['key'] === $step);
         abort_if($index === false, 404);
 
@@ -312,15 +320,17 @@ class PublicApplicationController extends Controller
         }
 
         // Every step done: straight to the declaration, so it gets sent.
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('All steps done. Agree to the declaration and send it.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => $application->isExisting()
+            ? __('All steps done. Agree and send them to the school.')
+            : __('All steps done. Agree to the declaration and send it.')]);
 
         return redirect()->to(route('schools.apply.show', [$school, $token]).'#send');
     }
 
-    public function submit(Request $request, School $school, string $token): RedirectResponse
+    public function submit(Request $request, School $school, string $token, CheckLearnerDetails $checkDetails): RedirectResponse
     {
         $application = $this->find($school, $token);
-        abort_unless($application->status === 'draft', 409);
+        abort_unless($this->isOpenForAnswers($application), 409);
 
         if (in_array(false, AdmissionForm::progress($application, $school), true)) {
             throw ValidationException::withMessages(['steps' => __('Finish every step before sending.')]);
@@ -341,8 +351,21 @@ class PublicApplicationController extends Controller
             'declared_at' => now()->toIso8601String(),
         ];
         AdmissionForm::keepQuestions($application, $school);
-        $application->status = 'pending';
         $application->submitted_at = now();
+
+        if ($application->isExisting()) {
+            // Already at the school: the details go straight onto the
+            // learner's file; nothing for the office to decide.
+            $application->status = 'checked';
+            $application->save();
+            $checkDetails->handle($application, $school);
+
+            Inertia::flash('toast', ['type' => 'success', 'message' => __('Thank you. :school has :child’s details.', ['school' => $school->name, 'child' => $application->first_name])]);
+
+            return to_route('schools.apply.show', [$school, $token]);
+        }
+
+        $application->status = 'pending';
         $application->save();
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Application sent to :school.', ['school' => $school->name])]);
@@ -376,6 +399,22 @@ class PublicApplicationController extends Controller
             'close_on' => $state === 'open' ? $school->applications_close_on?->toDateString() : null,
             'closed_note' => $state === 'open' ? null : $school->applications_closed_note,
         ];
+    }
+
+    /** A new application not sent yet, or a learner's details to check. */
+    private function isOpenForAnswers(Application $application): bool
+    {
+        return in_array($application->status, ['draft', 'update'], true);
+    }
+
+    /**
+     * @return array{title: string, description: string, image: string|null}
+     */
+    private function preview(Application $application, School $school): array
+    {
+        return $application->isExisting()
+            ? LinkPreview::forSchool($school, __(':school on Leseli', ['school' => $school->name]), __('Check your child’s details for :school.', ['school' => $school->name]))
+            : LinkPreview::forSchool($school, __('Application to :school', ['school' => $school->name]), __('Continue or check an application for a place at :school.', ['school' => $school->name]));
     }
 
     private function find(School $school, string $token): Application

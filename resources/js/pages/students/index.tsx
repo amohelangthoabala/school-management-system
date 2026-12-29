@@ -1,12 +1,12 @@
 import { Form, Head, Link, router } from '@inertiajs/react';
-import { IdCard, Search, UserPlus } from 'lucide-react';
+import { FileSpreadsheet, IdCard, Search, UserPlus } from 'lucide-react';
 import EmptyState from '@/components/empty-state';
 import NativeSelect from '@/components/native-select';
 import PageHeader, { PageBody } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
-import { cards, create, index, show } from '@/routes/students';
+import { cards, create, importMethod, index, show } from '@/routes/students';
 import type { Option } from '@/types';
 
 type StudentRow = {
@@ -61,6 +61,11 @@ export default function StudentsIndex({
                                     })}
                                 >
                                     <IdCard /> Print ID cards
+                                </Link>
+                            </Button>
+                            <Button variant="outline" asChild>
+                                <Link href={importMethod()}>
+                                    <FileSpreadsheet /> Add from Excel
                                 </Link>
                             </Button>
                             <Button asChild>
@@ -119,13 +124,20 @@ export default function StudentsIndex({
                     ) : (
                         <EmptyState
                             title="No students yet"
-                            description="Admit your first student. You can place them in a class and link their guardians at the same time."
+                            description="Already have learners? Add them all from an Excel sheet, or admit one at a time."
                             action={
-                                <Button asChild>
-                                    <Link href={create()}>
-                                        <UserPlus /> Admit a student
-                                    </Link>
-                                </Button>
+                                <div className="flex flex-wrap justify-center gap-2">
+                                    <Button asChild>
+                                        <Link href={importMethod()}>
+                                            <FileSpreadsheet /> Add from Excel
+                                        </Link>
+                                    </Button>
+                                    <Button variant="outline" asChild>
+                                        <Link href={create()}>
+                                            <UserPlus /> Admit a student
+                                        </Link>
+                                    </Button>
+                                </div>
                             }
                         />
                     )

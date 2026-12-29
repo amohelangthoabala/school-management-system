@@ -38,7 +38,15 @@ type Props = {
     application: {
         reference: string;
         token: string;
-        status: 'draft' | 'pending' | 'documents' | 'accepted' | 'declined';
+        status:
+            | 'draft'
+            | 'pending'
+            | 'documents'
+            | 'accepted'
+            | 'declined'
+            | 'update'
+            | 'checked';
+        existing: boolean;
         child: string;
         child_first_name: string;
         parent_first_name: string;
@@ -82,6 +90,9 @@ export default function Application({
     const args = [school.slug, a.token] as const;
     const next = steps.find((s) => !s.done);
     const done = steps.filter((s) => s.done).length;
+    // A learner already at the school: the parent checks their details.
+    const existing = a.existing;
+    const editable = a.status === 'draft' || a.status === 'update';
 
     // After the last step the page opens at the declaration.
     useEffect(() => {
@@ -101,24 +112,48 @@ export default function Application({
 
     return (
         <>
-            <Head title={`Application for ${a.child_first_name}`} />
+            <Head
+                title={
+                    existing
+                        ? `${a.child_first_name}’s details`
+                        : `Application for ${a.child_first_name}`
+                }
+            />
             <div className="flex min-h-svh flex-col bg-background">
                 <PublicSchoolHeader
                     school={school}
-                    subtitle="Application for a place"
+                    subtitle={
+                        existing ? 'Learner details' : 'Application for a place'
+                    }
                 />
 
                 <main className="mx-auto grid w-full max-w-2xl flex-1 content-start gap-6 px-4 py-8 sm:px-6">
                     <div>
-                        <p className="text-sm text-muted-foreground">
-                            Reference {a.reference}
-                        </p>
+                        {existing ? (
+                            <p className="text-sm text-muted-foreground">
+                                Dumela {a.parent_first_name}
+                            </p>
+                        ) : (
+                            <p className="text-sm text-muted-foreground">
+                                Reference {a.reference}
+                            </p>
+                        )}
                         <h1 className="font-display text-3xl font-semibold tracking-tight">
-                            Application for {a.child}
+                            {existing
+                                ? `${a.child}’s details`
+                                : `Application for ${a.child}`}
                         </h1>
+                        {existing && a.status === 'update' && (
+                            <p className="mt-2 text-muted-foreground">
+                                {school.name} now uses Leseli for reports and
+                                school messages. Check what the school has, add
+                                what’s missing, and choose your password at the
+                                end.
+                            </p>
+                        )}
                     </div>
 
-                    {a.status === 'draft' ? (
+                    {editable ? (
                         <>
                             {/* First thing on the page: it isn't sent yet, and what's left. */}
                             <section className="flex flex-col gap-4 rounded-2xl border-2 border-primary bg-card p-5 sm:flex-row sm:items-center">
@@ -129,7 +164,7 @@ export default function Application({
                                     </p>
                                     <p className="text-sm text-muted-foreground">
                                         {next
-                                            ? `${steps.length - done === 1 ? '1 step' : `${steps.length - done} steps`} left, then agree and send. The school only sees it once it's sent.`
+                                            ? `${steps.length - done === 1 ? '1 step' : `${steps.length - done} steps`} left, then agree and send.${existing ? '' : " The school only sees it once it's sent."}`
                                             : 'Every step is done. Agree to the declaration and send it to the school.'}
                                     </p>
                                 </div>
@@ -205,9 +240,8 @@ export default function Application({
                                     )}
                                 </div>
                                 <p className="text-xs text-muted-foreground">
-                                    Anyone with the link can see this
-                                    application, so only share it with family
-                                    you trust.
+                                    Anyone with the link can see these details,
+                                    so only share it with family you trust.
                                 </p>
                             </section>
 
@@ -272,7 +306,7 @@ export default function Application({
                             ) : (
                                 <>
                                     <Answers sections={answers} />
-                                    {documents.length > 0 && (
+                                    {!existing && documents.length > 0 && (
                                         <DocumentList
                                             title="Documents to bring to the school"
                                             documents={documents}
@@ -283,6 +317,11 @@ export default function Application({
                                         action={submit.form([...args])}
                                         declaration={declaration}
                                         parent={a.parent_first_name}
+                                        button={
+                                            existing
+                                                ? 'Send to the school'
+                                                : 'Send application'
+                                        }
                                     />
                                 </>
                             )}
@@ -353,7 +392,14 @@ function Decision({
                 : `${schoolName} could not offer a place this time.`,
             tone: 'border-coral bg-coral-soft/50',
         },
+        checked: {
+            icon: <CheckCircle2 className="size-8 text-leaf" />,
+            title: `Thank you. The school has ${a.child_first_name}’s details`,
+            body: `${schoolName} keeps them on ${a.child_first_name}’s file. If anything changes, tell the school.`,
+            tone: 'border-leaf bg-leaf-soft/50',
+        },
         draft: null,
+        update: null,
     }[a.status];
 
     if (!view) {
@@ -372,6 +418,7 @@ function Decision({
                     <p className="mt-2 text-xs text-muted-foreground">
                         Sent on {formatDate(a.submitted_at)}
                         {a.decided_at &&
+                            a.status !== 'checked' &&
                             ` · answered on ${formatDate(a.decided_at)}`}
                     </p>
                 )}
@@ -545,10 +592,12 @@ function SendForm({
     action,
     declaration,
     parent,
+    button,
 }: {
     action: ReturnType<typeof submit.form>;
     declaration: string;
     parent: string;
+    button: string;
 }) {
     return (
         <Form
@@ -616,7 +665,7 @@ function SendForm({
                             className="justify-self-start"
                         >
                             {processing && <Spinner />}
-                            Send application
+                            {button}
                         </Button>
                     </>
                 );
