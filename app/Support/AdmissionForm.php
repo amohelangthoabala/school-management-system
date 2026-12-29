@@ -193,7 +193,7 @@ final class AdmissionForm
             self::field("{$p}_id_number", 'National ID or passport number', ask: false, when: $when),
             self::field("{$p}_lives_with_child", $live, 'yesno', required: true, wide: true, when: $when),
             self::field("{$p}_address", $main ? 'Your home address' : 'Their home address', required: true, wide: true, when: [...($when ?? []), ["{$p}_lives_with_child", ['no']]], all: ! $main),
-            self::field("{$p}_chief", 'Chief', when: $when),
+            self::field("{$p}_chief", 'Chief', required: true, placeholder: 'The chief of your village or area', when: $when),
             self::field("{$p}_chief_phone", 'Chief’s phone number', 'phone', ask: false, when: $when),
             self::field("{$p}_postal_address", 'Postal address', ask: false, when: $when),
             self::field("{$p}_occupation", 'Occupation', required: true, placeholder: 'Nurse, farmer, not working…', when: $when),
@@ -379,7 +379,8 @@ final class AdmissionForm
                     // asked whenever the step is on
                 } elseif ($section['key'] === 'second_parent') {
                     $choice = $settings['fields'][self::mainParentKey($f['key'])];
-                    $f['required'] = $choice['required'];
+                    // The second parent usually shares the household's chief.
+                    $f['required'] = $choice['required'] && $f['key'] !== 'guardian2_chief';
                     $f['ask'] = $choice['ask'];
                 } elseif ($section['key'] === 'emergency') {
                     $f['ask'] = true; // the whole step is on or off

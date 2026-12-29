@@ -673,7 +673,7 @@ class ApplicationsTest extends TestCase
         $this->actingAs($this->admin)->get(route('applications.form'))
             ->assertInertia(fn (Assert $page) => $page
                 ->component('applications/form')
-                ->where('settings.fields.guardian_chief', ['ask' => true, 'required' => false])
+                ->where('settings.fields.guardian_chief', ['ask' => true, 'required' => true])
                 ->where('settings.fields.leaving_reason', ['ask' => false, 'required' => false])
                 ->where('settings.sections.emergency', true));
 
