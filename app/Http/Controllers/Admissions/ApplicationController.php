@@ -16,6 +16,7 @@ use App\Models\SignInLink;
 use App\Models\Student;
 use App\Models\User;
 use App\Support\AdmissionForm;
+use App\Support\ApplicationNews;
 use App\Support\ClassPlacements;
 use App\Support\Constants;
 use Illuminate\Http\RedirectResponse;
@@ -179,7 +180,7 @@ class ApplicationController extends Controller
 
             StudentController::enroll($student, Classroom::findOrFail($data['classroom_id']));
 
-            $guardian = $saveParent->handle($answers, 'guardian');
+            $guardian = $saveParent->handle($answers, 'guardian', $application->user);
             StudentController::link($student, $guardian, ['relationship' => $application->guardian_relationship], true);
 
             if (($answers['guardian2_name'] ?? '') !== '' && ($answers['guardian2_phone'] ?? '') !== '') {
@@ -199,7 +200,11 @@ class ApplicationController extends Controller
             return $student;
         });
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __(':name is admitted. Let the parent know from the Accepted list; the message includes their sign-in link.', ['name' => $student->full_name])]);
+        $emailed = ApplicationNews::send($application->fresh(), $school, 'accepted');
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => $emailed
+            ? __(':name is admitted. We emailed the parent, and they see it when they sign in. You can also tell them on WhatsApp from the Accepted list.', ['name' => $student->full_name])
+            : __(':name is admitted. The parent sees it when they sign in. Tell them on WhatsApp from the Accepted list.', ['name' => $student->full_name])]);
 
         return back();
     }
@@ -256,10 +261,20 @@ class ApplicationController extends Controller
     {
         abort_unless($application->isUndecided() || $application->status === 'accepted', 409);
 
+        // One email a day at most, however often the button is pressed.
+        $emailToday = $application->documents_requested_at === null || $application->documents_requested_at->isBefore(now()->subDay());
+
         $application->update([
             ...($application->isUndecided() ? ['status' => 'documents'] : []),
             'documents_requested_at' => now(),
         ]);
+
+        $school = School::findOrFail($this->schoolId());
+        $missing = array_values(array_diff(AdmissionForm::settings($school)['documents'], $application->documents_received ?? []));
+
+        if ($emailToday && $missing !== []) {
+            ApplicationNews::send($application, $school, 'documents', $missing);
+        }
 
         return back();
     }
@@ -305,6 +320,8 @@ class ApplicationController extends Controller
             'decided_by' => $request->user()->id,
             'decided_at' => now(),
         ]);
+
+        ApplicationNews::send($application, School::findOrFail($this->schoolId()), 'declined');
 
         return back();
     }

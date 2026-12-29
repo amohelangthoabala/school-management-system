@@ -63,6 +63,13 @@ php artisan config:clear
 php artisan route:clear
 php artisan migrate --force
 
+# Laravel's scheduler (daily clean-ups), once a minute, added only once.
+CRON_LINE="* * * * * cd $APP_DIR && php artisan schedule:run >> /dev/null 2>&1"
+if ! crontab -l 2>/dev/null | grep -qF "artisan schedule:run"; then
+    say "Turning on the scheduler"
+    (crontab -l 2>/dev/null; echo "$CRON_LINE") | crontab -
+fi
+
 say "Frontend"
 rm -rf public/build.old
 [[ -d public/build ]] && mv public/build public/build.old

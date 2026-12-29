@@ -11,9 +11,11 @@ use App\Models\School;
 use App\Models\SignInLink;
 use App\Models\Student;
 use App\Models\User;
+use App\Notifications\ApplicationUpdate;
 use App\Support\AdmissionForm;
 use App\Support\CurrentSchool;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\CreatesSchools;
 use Tests\TestCase;
@@ -21,6 +23,9 @@ use Tests\TestCase;
 class ApplicationsTest extends TestCase
 {
     use CreatesSchools, RefreshDatabase;
+
+    /** The password a parent chooses when sending. */
+    private const PASSWORD = ['password' => 'Mme-Palesa-27', 'password_confirmation' => 'Mme-Palesa-27'];
 
     private School $school;
 
@@ -126,8 +131,9 @@ class ApplicationsTest extends TestCase
                 ->assertSessionHasNoErrors();
         }
 
-        $this->post(route('schools.apply.submit', [$this->school, $application->token]), ['agree' => '1', 'declaration_name' => 'Mpho Mokoena'])
+        $this->post(route('schools.apply.submit', [$this->school, $application->token]), ['agree' => '1', 'declaration_name' => 'Mpho Mokoena', ...self::PASSWORD])
             ->assertSessionHasNoErrors();
+        auth()->logout();
 
         return $application->fresh();
     }
@@ -366,7 +372,7 @@ class ApplicationsTest extends TestCase
         $this->assertSame('BC-123', $application->details['id_number']);
 
         // Sending before every step is done is refused.
-        $this->post(route('schools.apply.submit', [$this->school, $application->token]), ['agree' => '1', 'declaration_name' => 'Mpho'])
+        $this->post(route('schools.apply.submit', [$this->school, $application->token]), ['agree' => '1', 'declaration_name' => 'Mpho', ...self::PASSWORD])
             ->assertSessionHasErrors('steps');
 
         // Each "Save and continue" moves to the next unfinished step.
@@ -394,7 +400,7 @@ class ApplicationsTest extends TestCase
 
         $this->post(route('schools.apply.submit', [$this->school, $application->token]), ['declaration_name' => 'Mpho'])
             ->assertSessionHasErrors('agree');
-        $this->post(route('schools.apply.submit', [$this->school, $application->token]), ['agree' => '1', 'declaration_name' => 'Mpho Mokoena', 'message' => 'She loves reading.'])
+        $this->post(route('schools.apply.submit', [$this->school, $application->token]), ['agree' => '1', 'declaration_name' => 'Mpho Mokoena', 'message' => 'She loves reading.', ...self::PASSWORD])
             ->assertSessionHasNoErrors();
 
         $application->refresh();
@@ -518,7 +524,9 @@ class ApplicationsTest extends TestCase
         $this->get(route('applications.index', ['status' => 'accepted']))
             ->assertInertia(fn (Assert $page) => $page->where('applications.0.whatsapp_url', route('applications.tell', $application)));
 
-        // The good news carries the parent's sign-in link.
+        // For a parent who has never signed in (sent before accounts came
+        // with applications), the good news carries a sign-in link.
+        $guardians['mother']->user->forceFill(['last_login_at' => null])->save();
         $location = urldecode($this->get(route('applications.tell', $application))->headers->get('Location'));
         $this->assertStringStartsWith('https://wa.me/26658123456?text=', $location);
         $this->assertMatchesRegularExpression('~/welcome/([A-Za-z0-9]{48})~', $location);
@@ -560,39 +568,92 @@ class ApplicationsTest extends TestCase
         $this->assertStringNotContainsString('/welcome/', $location);
     }
 
-    public function test_the_application_link_lets_an_admitted_parent_sign_in(): void
+    public function test_the_parent_chooses_a_password_when_sending_and_follows_the_application(): void
     {
+        Notification::fake();
         $this->publish();
-        $application = $this->applyFully();
+        $application = $this->start();
         $show = route('schools.apply.show', [$this->school, $application->token]);
 
-        // Before a decision there's no account to offer.
-        $this->get($show)->assertInertia(fn (Assert $page) => $page->where('account', null));
-
-        $this->withSession(['current_school_id' => $this->school->id]);
-        $this->actingAs($this->admin)
-            ->put(route('applications.accept', $application), ['classroom_id' => $this->class->id, 'admission_number' => 'MPS-0042']);
-        auth()->logout();
+        $steps = $this->answers();
+        $steps['parent']['guardian_email'] = 'mpho@example.com';
+        foreach ($steps as $step => $answers) {
+            $this->put(route('schools.apply.save', [$this->school, $application->token, $step]), $answers)->assertSessionHasNoErrors();
+        }
 
         $this->get($show)->assertInertia(fn (Assert $page) => $page
-            ->where('account.state', 'choose_password')
-            ->where('account.phone', '+26658123456'));
+            ->where('sender.state', 'new')
+            ->where('sender.phone', '+26658123456'));
+
+        // Sending needs a password, typed twice.
+        $this->post(route('schools.apply.submit', [$this->school, $application->token]), ['agree' => '1', 'declaration_name' => 'Mpho Mokoena'])
+            ->assertSessionHasErrors('password');
+        $this->post(route('schools.apply.submit', [$this->school, $application->token]), ['agree' => '1', 'declaration_name' => 'Mpho Mokoena', ...self::PASSWORD])
+            ->assertSessionHasNoErrors();
+
+        // A new account, signed in, at no school yet.
+        $parent = User::firstWhere('phone', '+26658123456');
+        $this->assertAuthenticatedAs($parent);
+        $this->assertSame($parent->id, $application->fresh()->user_id);
+        $this->assertSame([], $parent->activeSchoolIds());
+        Notification::assertSentOnDemand(ApplicationUpdate::class, fn ($n, $channels, $notifiable) => $n->kind === 'received' && $notifiable->routes['mail'] === 'mpho@example.com');
+
+        // Signing in later lands on their applications.
+        $this->get(route('dashboard'))->assertRedirect(route('applicant.home'));
+        $this->get(route('applicant.home'))->assertInertia(fn (Assert $page) => $page
+            ->component('public/my-applications')
+            ->has('applications', 1)
+            ->where('applications.0.child', 'Palesa Mokoena')
+            ->where('applications.0.status', 'pending')
+            ->where('applications.0.url', $show));
+        $this->get($show)->assertInertia(fn (Assert $page) => $page->where('mineUrl', route('applicant.home')));
+        auth()->logout();
+
+        // Admitted: the same account becomes the parent, and hears by email.
+        $this->withSession(['current_school_id' => $this->school->id]);
+        $this->actingAs($this->admin)
+            ->put(route('applications.accept', $application), ['classroom_id' => $this->class->id, 'admission_number' => 'MPS-0042'])
+            ->assertSessionHasNoErrors();
+        Notification::assertSentOnDemand(ApplicationUpdate::class, fn ($n) => $n->kind === 'accepted');
+        auth()->logout();
 
         $student = Student::withoutGlobalScopes()->firstWhere('admission_number', 'MPS-0042');
-        $this->post(route('schools.apply.password', [$this->school, $application->token]), ['password' => 'Ntate-2027x', 'password_confirmation' => 'Ntate-2027x'])
-            ->assertRedirect(route('children.show', $student));
+        $this->inSchool($this->school);
+        $this->assertSame($parent->id, $student->guardians()->wherePivot('is_primary_contact', true)->first()->user_id);
+        app(CurrentSchool::class)->set(null);
 
-        $parent = User::firstWhere('phone', '+26658123456');
+        // No second password to choose: they sign in with the one they have.
+        $this->get($show)->assertInertia(fn (Assert $page) => $page->where('account.state', 'sign_in'));
+        $this->post(route('login.store'), ['login' => 'mphom', 'password' => self::PASSWORD['password']]);
         $this->assertAuthenticatedAs($parent);
         $this->get($show)->assertInertia(fn (Assert $page) => $page
             ->where('account.state', 'signed_in')
             ->where('account.child_url', route('children.show', $student)));
+    }
 
-        // Once they've signed in, the link can't change the password again.
-        auth()->logout();
-        $this->get($show)->assertInertia(fn (Assert $page) => $page->where('account.state', 'sign_in'));
-        $this->post(route('schools.apply.password', [$this->school, $application->token]), ['password' => 'Other-2027x', 'password_confirmation' => 'Other-2027x'])
-            ->assertForbidden();
+    public function test_declined_applicants_lose_their_account_after_a_month(): void
+    {
+        Notification::fake();
+        $this->publish();
+        $application = $this->applyFully();
+        $parent = User::firstWhere('phone', '+26658123456');
+
+        $application->update(['guardian_email' => 'mpho@example.com']);
+        $this->withSession(['current_school_id' => $this->school->id]);
+        $this->actingAs($this->admin)->put(route('applications.decline', $application), ['decline_reason' => 'The class is full.']);
+        Notification::assertSentOnDemand(ApplicationUpdate::class, fn ($n) => $n->kind === 'declined');
+
+        $this->artisan('leseli:prune-applicants');
+        $this->assertNotNull($parent->fresh());
+
+        $this->travel(31)->days();
+        $this->artisan('leseli:prune-applicants');
+        $this->assertNull($parent->fresh());
+        $this->assertNull($application->fresh()->user_id);
+        $this->assertSame('declined', $application->fresh()->status);
+
+        // Someone at a school keeps theirs.
+        $this->assertNotNull($this->admin->fresh());
     }
 
     public function test_a_teacher_whose_child_is_admitted_keeps_one_account(): void
@@ -611,7 +672,15 @@ class ApplicationsTest extends TestCase
         foreach ($answers as $step => $stepAnswers) {
             $this->put(route('schools.apply.save', [$this->school, $application->token, $step]), $stepAnswers)->assertSessionHasNoErrors();
         }
-        $this->post(route('schools.apply.submit', [$this->school, $application->token]), ['agree' => '1', 'declaration_name' => 'Mpho Mokoena']);
+        // Leseli knows her by her email: she sends it with her own password.
+        $this->get(route('schools.apply.show', [$this->school, $application->token]))
+            ->assertInertia(fn (Assert $page) => $page->where('sender.state', 'existing'));
+        $this->post(route('schools.apply.submit', [$this->school, $application->token]), ['agree' => '1', 'declaration_name' => 'Mpho Mokoena', 'password' => 'wrong'])
+            ->assertSessionHasErrors('password');
+        $this->post(route('schools.apply.submit', [$this->school, $application->token]), ['agree' => '1', 'declaration_name' => 'Mpho Mokoena', 'password' => 'password'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame($teacher->id, $application->fresh()->user_id);
+        auth()->logout();
 
         $this->withSession(['current_school_id' => $this->school->id]);
         $this->actingAs($this->admin)
@@ -644,7 +713,9 @@ class ApplicationsTest extends TestCase
         app(CurrentSchool::class)->set(null);
 
         $this->get(route('students.show', $student))
-            ->assertInertia(fn (Assert $page) => $page->where('student.guardians.0.last_signed_in_at', null));
+            // The mother signed in when she sent the application; the father never has.
+            ->assertInertia(fn (Assert $page) => $page->where('student.guardians', fn ($g) => collect($g)->firstWhere('relationship', 'father')['last_signed_in_at'] === null
+                && collect($g)->firstWhere('relationship', 'mother')['last_signed_in_at'] !== null));
 
         // The father said calls and SMS only, so the office copies the message.
         $this->post(route('students.guardians.sign-in-link', [$student, $guardians['father']]))
@@ -768,7 +839,7 @@ class ApplicationsTest extends TestCase
         foreach ($this->answers() as $step => $answers) {
             $this->put(route('schools.apply.save', [$this->school, $application->token, $step]), $answers);
         }
-        $this->post(route('schools.apply.submit', [$this->school, $application->token]), ['agree' => '1', 'declaration_name' => 'Mpho Mokoena'])
+        $this->post(route('schools.apply.submit', [$this->school, $application->token]), ['agree' => '1', 'declaration_name' => 'Mpho Mokoena', ...self::PASSWORD])
             ->assertSessionHasNoErrors();
 
         // The school rewords and removes questions later; the sent

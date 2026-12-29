@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admissions\AdmissionFormController;
 use App\Http\Controllers\Admissions\ApplicationController;
+use App\Http\Controllers\ApplicantController;
 use App\Http\Controllers\ApplicationDocumentController;
 use App\Http\Controllers\Assessment\ExamController;
 use App\Http\Controllers\Assessment\MarkController;
@@ -66,6 +67,9 @@ Route::get('welcome/{token}', [SignInLinkController::class, 'show'])->name('sign
 Route::post('welcome/{token}', [SignInLinkController::class, 'store'])->middleware('throttle:10,1')->name('sign-in-links.store');
 
 Route::middleware(['auth'])->group(function () {
+    // A parent's own applications, before (and after) a child is admitted.
+    Route::get('my/applications', [ApplicantController::class, 'index'])->name('applicant.home');
+
     // Anyone can set up their own school; they become its administrator.
     Route::get('onboarding/school', [OnboardingController::class, 'create'])->name('onboarding.create');
     Route::post('onboarding/school', [OnboardingController::class, 'store'])->name('onboarding.store');

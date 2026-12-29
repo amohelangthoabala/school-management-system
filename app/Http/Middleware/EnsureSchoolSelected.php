@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Application;
 use App\Support\CurrentSchool;
 use Closure;
 use Illuminate\Http\Request;
@@ -20,6 +21,11 @@ class EnsureSchoolSelected
     {
         if (! $this->currentSchool->has()) {
             abort_if($request->expectsJson(), 403, 'You are not a member of any school.');
+
+            // A parent waiting to hear about an application, not a school owner.
+            if (Application::withoutSchoolScope()->where('user_id', $request->user()?->id)->exists()) {
+                return redirect()->route('applicant.home');
+            }
 
             return redirect()->route('onboarding.create');
         }

@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Support\PhoneNumber;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\Storage;
 
 Artisan::command('inspire', function () {
@@ -116,7 +117,7 @@ Artisan::command('leseli:wipe {--force : Skip the question (for scripts)}', func
 
     $this->call('migrate:fresh', ['--force' => true]);
 
-    foreach (['schools', 'students'] as $folder) {
+    foreach (['schools', 'students', 'applications'] as $folder) {
         Storage::disk('public')->deleteDirectory($folder);
         Storage::disk('local')->deleteDirectory($folder);
     }
@@ -126,3 +127,22 @@ Artisan::command('leseli:wipe {--force : Skip the question (for scripts)}', func
 
     return 0;
 })->purpose('Delete all data and uploads after testing');
+
+Artisan::command('leseli:prune-applicants', function () {
+    // Parents whose child wasn't admitted: their account goes a month after
+    // the last decision. The applications stay, for the schools' records.
+    // Anyone who is at a school (a parent, staff) keeps theirs.
+    $users = User::query()
+        ->whereHas('applications')
+        ->whereDoesntHave('applications', fn ($q) => $q->where(fn ($w) => $w
+            ->where('status', '!=', 'declined')
+            ->orWhere('decided_at', '>', now()->subDays(30))))
+        ->whereDoesntHave('schools')
+        ->whereNotExists(fn ($q) => $q->from('guardians')->whereColumn('guardians.user_id', 'users.id'))
+        ->get();
+
+    $users->each->delete();
+    $this->info(trans_choice(':count account removed.|:count accounts removed.', $users->count()));
+})->purpose('Remove the accounts of parents whose children were not admitted, 30 days after the decision');
+
+Schedule::command('leseli:prune-applicants')->dailyAt('02:30');

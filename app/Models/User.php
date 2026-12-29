@@ -100,6 +100,16 @@ class User extends Authenticatable implements PasskeyUser
     }
 
     /**
+     * Applications this person sent, at any school.
+     *
+     * @return HasMany<Application, $this>
+     */
+    public function applications(): HasMany
+    {
+        return $this->hasMany(Application::class)->withoutGlobalScope('school');
+    }
+
+    /**
      * @return BelongsToMany<School, $this>
      */
     public function schools(): BelongsToMany

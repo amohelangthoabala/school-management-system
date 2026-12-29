@@ -26,6 +26,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { useClipboard } from '@/hooks/use-clipboard';
 import { rememberApplication } from '@/lib/saved-applications';
 import { cn } from '@/lib/utils';
+import { request as forgotPassword } from '@/routes/password';
 import { login as schoolLogin } from '@/routes/schools';
 import { password, step as stepPage, submit } from '@/routes/schools/apply';
 import {
@@ -37,6 +38,12 @@ type AnswerSection = {
     key: string;
     title: string;
     rows: { label: string; value: string }[];
+};
+
+type Sender = {
+    state: 'signed_in' | 'existing' | 'new';
+    name?: string;
+    phone?: string | null;
 };
 
 type Props = {
@@ -69,6 +76,8 @@ type Props = {
     missingDocuments: string[];
     uploads: Upload[];
     takesDocuments: boolean;
+    sender: Sender | null;
+    mineUrl: string | null;
     account: {
         state: 'signed_in' | 'choose_password' | 'sign_in';
         child_url?: string;
@@ -94,6 +103,8 @@ export default function Application({
     missingDocuments,
     uploads,
     takesDocuments,
+    sender,
+    mineUrl,
     account,
 }: Props) {
     const [copied, copy] = useClipboard();
@@ -334,6 +345,7 @@ export default function Application({
                                         action={submit.form([...args])}
                                         declaration={declaration}
                                         parent={a.parent_first_name}
+                                        sender={existing ? null : sender}
                                         button={
                                             existing
                                                 ? 'Send to the school'
@@ -346,6 +358,17 @@ export default function Application({
                     ) : (
                         <>
                             <Decision a={a} schoolName={school.name} />
+                            {mineUrl && !account && (
+                                <Button
+                                    variant="outline"
+                                    asChild
+                                    className="justify-self-start"
+                                >
+                                    <Link href={mineUrl}>
+                                        All your applications <ArrowRight />
+                                    </Link>
+                                </Button>
+                            )}
                             {account && (
                                 <Account
                                     account={account}
@@ -399,7 +422,7 @@ function Decision({
         pending: {
             icon: <Clock className="size-8 text-sky" />,
             title: 'Sent. The school is looking at it.',
-            body: `${schoolName} will reply on WhatsApp. You can come back to this page to see their answer.`,
+            body: `${schoolName} will let you know. Their answer shows here, and when you sign in to Leseli with your phone number.`,
             tone: 'border-sky bg-sky-soft/50',
         },
         documents: {
@@ -622,11 +645,13 @@ function SendForm({
     action,
     declaration,
     parent,
+    sender,
     button,
 }: {
     action: ReturnType<typeof submit.form>;
     declaration: string;
     parent: string;
+    sender: Sender | null;
     button: string;
 }) {
     return (
@@ -687,6 +712,7 @@ function SendForm({
                                 placeholder={`${parent} …`}
                             />
                         </Field>
+                        {sender && <SenderFields sender={sender} errors={e} />}
                         <InputError message={e.steps} />
                         <Button
                             type="submit"
@@ -701,5 +727,101 @@ function SendForm({
                 );
             }}
         </Form>
+    );
+}
+
+/**
+ * The account the application goes with, so the parent can sign in to
+ * follow it: a new password, their existing one, or nothing if signed in.
+ */
+function SenderFields({
+    sender,
+    errors,
+}: {
+    sender: Sender;
+    errors: Record<string, string | undefined>;
+}) {
+    if (sender.state === 'signed_in') {
+        return (
+            <p className="rounded-xl bg-muted/60 px-4 py-3 text-sm">
+                You’re signed in as <strong>{sender.name}</strong>. You’ll find
+                this application in your account.
+            </p>
+        );
+    }
+
+    if (sender.state === 'existing') {
+        return (
+            <div className="grid gap-3 rounded-xl bg-muted/60 p-4">
+                <div>
+                    <p className="font-medium">You already have Leseli</p>
+                    <p className="text-sm text-muted-foreground">
+                        Enter the password you use with{' '}
+                        {sender.phone ?? 'your phone number'}, so you can follow
+                        this application when you sign in.
+                    </p>
+                </div>
+                <Field
+                    label="Your password"
+                    htmlFor="password"
+                    error={errors.password}
+                >
+                    <PasswordInput
+                        id="password"
+                        name="password"
+                        required
+                        autoComplete="current-password"
+                    />
+                </Field>
+                <a
+                    href={forgotPassword.url()}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-sm text-primary underline-offset-4 hover:underline"
+                >
+                    Forgot your password?
+                </a>
+            </div>
+        );
+    }
+
+    return (
+        <div className="grid gap-3 rounded-xl bg-muted/60 p-4">
+            <div>
+                <p className="font-medium">Choose a password</p>
+                <p className="text-sm text-muted-foreground">
+                    To follow this application, add documents later and, once
+                    your child is admitted, see their reports. You sign in with
+                    your phone number
+                    {sender.phone ? ` (${sender.phone})` : ''} and this
+                    password.
+                </p>
+            </div>
+            <Field
+                label="Password"
+                htmlFor="password"
+                error={errors.password}
+                hint="At least 8 characters, with letters and numbers."
+            >
+                <PasswordInput
+                    id="password"
+                    name="password"
+                    required
+                    autoComplete="new-password"
+                />
+            </Field>
+            <Field
+                label="Type it again"
+                htmlFor="password_confirmation"
+                error={errors.password_confirmation}
+            >
+                <PasswordInput
+                    id="password_confirmation"
+                    name="password_confirmation"
+                    required
+                    autoComplete="new-password"
+                />
+            </Field>
+        </div>
     );
 }

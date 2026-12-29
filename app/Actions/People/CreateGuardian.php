@@ -23,23 +23,17 @@ class CreateGuardian
 
     /**
      * @param  array{name: string, phone: string, email?: string|null, occupation?: string|null}  $data
+     * @param  User|null  $user  the person's account when it's already known
+     *                           (the parent who sent the application)
      */
-    public function handle(array $data): Guardian
+    public function handle(array $data, ?User $user = null): Guardian
     {
         $phone = PhoneNumber::normalize($data['phone']);
         $name = trim($data['name']);
         $email = blank($data['email'] ?? null) ? null : Str::lower(trim($data['email']));
-
-        // The same email is the same person, unless it's a shared family
-        // address: then the name or the phone has to match too.
         $byEmail = $email !== null ? User::where('email', $email)->first() : null;
-        $sameEmailPerson = $byEmail !== null && (Str::lower($byEmail->name) === Str::lower($name) || $byEmail->phone === $phone);
 
-        $user = ($sameEmailPerson ? $byEmail : null)
-            ?? User::query()
-                ->where('phone', $phone)
-                ->whereRaw('lower(name) = ?', [Str::lower($name)])
-                ->first();
+        $user ??= self::findPerson($name, $phone, $email);
 
         if ($user === null) {
             $user = User::create([
@@ -59,6 +53,27 @@ class CreateGuardian
             ['user_id' => $user->id],
             ['occupation' => $data['occupation'] ?? null],
         );
+    }
+
+    /**
+     * The person's existing account, if they have one: the same email (unless
+     * it's a shared family address: then the name or the phone has to match
+     * too), or the same name and phone.
+     */
+    public static function findPerson(string $name, ?string $phone, ?string $email): ?User
+    {
+        $name = trim($name);
+        $email = blank($email) ? null : Str::lower(trim($email));
+        $byEmail = $email !== null ? User::where('email', $email)->first() : null;
+
+        if ($byEmail !== null && (Str::lower($byEmail->name) === Str::lower($name) || $byEmail->phone === $phone)) {
+            return $byEmail;
+        }
+
+        return $phone === null ? null : User::query()
+            ->where('phone', $phone)
+            ->whereRaw('lower(name) = ?', [Str::lower($name)])
+            ->first();
     }
 
     /**

@@ -48,6 +48,12 @@ class Application extends Model
         return $reference;
     }
 
+    /** The parent's account, from when they sent the application. */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
     public function uploads(): HasMany
     {
         return $this->hasMany(ApplicationDocument::class)->orderBy('id');

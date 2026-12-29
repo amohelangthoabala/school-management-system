@@ -11,9 +11,11 @@ use App\Models\GradeLevel;
 use App\Models\School;
 use App\Models\Student;
 use App\Models\User;
+use App\Notifications\ApplicationUpdate;
 use App\Support\CurrentSchool;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\CreatesSchools;
@@ -149,5 +151,21 @@ class ApplicationDocumentsTest extends TestCase
             ->actingAs($teacher)
             ->get(route('applications.upload', [$this->application, $upload]))
             ->assertForbidden();
+    }
+
+    public function test_asking_for_documents_emails_the_parent_once_a_day(): void
+    {
+        Notification::fake();
+        $this->application->forceFill(['status' => 'pending', 'submitted_at' => now(), 'guardian_email' => 'mpho@example.com', 'documents_received' => ['Two passport photos']])->save();
+        $this->withSession(['current_school_id' => $this->school->id])->actingAs($this->admin);
+
+        $this->put(route('applications.documents', $this->application));
+        $this->put(route('applications.documents', $this->application));
+
+        Notification::assertSentOnDemandTimes(ApplicationUpdate::class, 1);
+        Notification::assertSentOnDemand(ApplicationUpdate::class, fn ($n) => $n->kind === 'documents'
+            && ! in_array('Two passport photos', $n->documents, true)
+            && in_array('Latest school report', $n->documents, true));
+        $this->assertSame('documents', $this->application->fresh()->status);
     }
 }

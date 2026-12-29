@@ -3,6 +3,7 @@
 namespace App\Actions\People;
 
 use App\Models\Guardian;
+use App\Models\User;
 
 /**
  * A parent from the form's answers: finds or creates their login (one per
@@ -16,15 +17,16 @@ class SaveParentAnswers
     /**
      * @param  array<string, string>  $answers  the form's answers by key
      * @param  string  $prefix  "guardian" or "guardian2"
+     * @param  User|null  $user  their account, when already known
      */
-    public function handle(array $answers, string $prefix): Guardian
+    public function handle(array $answers, string $prefix, ?User $user = null): Guardian
     {
         $guardian = $this->createGuardian->handle([
             'name' => $answers["{$prefix}_name"],
             'phone' => $answers["{$prefix}_phone"],
             'email' => $answers["{$prefix}_email"] ?? null,
             'occupation' => $answers["{$prefix}_occupation"] ?? null,
-        ]);
+        ], $user);
 
         $extra = collect(['reach', 'alt_phone', 'chief', 'chief_phone', 'postal_address', 'employer', 'work_phone', 'contact_method'])
             ->mapWithKeys(fn ($key) => [$key => $answers["{$prefix}_{$key}"] ?? null])

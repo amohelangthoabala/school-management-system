@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Admissions\ApplicantAccount;
 use App\Actions\People\CheckLearnerDetails;
 use App\Concerns\PasswordValidationRules;
 use App\Http\Controllers\Admissions\ApplicationController;
@@ -11,6 +12,7 @@ use App\Models\School;
 use App\Models\SignInLink;
 use App\Models\User;
 use App\Support\AdmissionForm;
+use App\Support\ApplicationNews;
 use App\Support\LinkPreview;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -148,6 +150,10 @@ class PublicApplicationController extends Controller
                 ? array_values(array_diff($documents, $application->documents_received ?? []))
                 : [],
             'account' => $this->account($application),
+            // Who sends it: the account it will go with.
+            'sender' => $application->status === 'draft' ? app(ApplicantAccount::class)->state($application) : null,
+            // Signed in as the parent who sent it: their list of applications.
+            'mineUrl' => Auth::check() && Auth::id() === $application->user_id ? route('applicant.home') : null,
         ]);
     }
 
@@ -330,7 +336,7 @@ class PublicApplicationController extends Controller
         return redirect()->to(route('schools.apply.show', [$school, $token]).'#send');
     }
 
-    public function submit(Request $request, School $school, string $token, CheckLearnerDetails $checkDetails): RedirectResponse
+    public function submit(Request $request, School $school, string $token, CheckLearnerDetails $checkDetails, ApplicantAccount $account): RedirectResponse
     {
         $application = $this->find($school, $token);
         abort_unless($this->isOpenForAnswers($application), 409);
@@ -339,13 +345,26 @@ class PublicApplicationController extends Controller
             throw ValidationException::withMessages(['steps' => __('Finish every step before sending.')]);
         }
 
+        // A new application comes with the parent's account: their password
+        // if they have one, a new one otherwise.
+        $sender = $application->isExisting() ? null : $account->state($application)['state'];
+
         $data = $request->validate([
             'message' => ['nullable', 'string', 'max:1000'],
             'agree' => ['accepted'],
             'declaration_name' => ['required', 'string', 'max:150'],
+            ...match ($sender) {
+                'new' => ['password' => $this->passwordRules()],
+                'existing' => ['password' => ['required', 'string']],
+                default => [],
+            },
         ], [
             'agree.accepted' => __('Tick the box to confirm the declaration.'),
         ], ['declaration_name' => 'your name']);
+
+        if ($sender !== null) {
+            $account->attach($application, $data['password'] ?? null);
+        }
 
         $application->message = $data['message'] ?? null;
         $application->details = [
@@ -370,8 +389,9 @@ class PublicApplicationController extends Controller
 
         $application->status = 'pending';
         $application->save();
+        ApplicationNews::send($application, $school, 'received');
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Application sent to :school.', ['school' => $school->name])]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Application sent to :school. You can sign in any time with your phone number to follow it.', ['school' => $school->name])]);
 
         return to_route('schools.apply.show', [$school, $token]);
     }
