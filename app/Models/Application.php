@@ -48,6 +48,32 @@ class Application extends Model
     }
 
     /**
+     * The parent's link to check a learner's details: for a learner the
+     * office added from a spreadsheet or the paper register.
+     */
+    public static function forExistingLearner(Student $student, ?Classroom $classroom, Guardian $guardian, ?string $relationship): self
+    {
+        return static::create([
+            'school_id' => $student->school_id,
+            'reference' => static::newReference(),
+            'token' => Str::random(40),
+            'status' => 'update',
+            'student_id' => $student->id,
+            'first_name' => $student->first_name,
+            'middle_name' => $student->middle_name,
+            'last_name' => $student->last_name,
+            'date_of_birth' => $student->date_of_birth,
+            'gender' => $student->gender,
+            'grade_level_id' => $classroom?->grade_level_id,
+            'guardian_name' => $guardian->user->name,
+            'guardian_phone' => $guardian->user->phone,
+            'guardian_relationship' => $relationship,
+            'details' => ['_parent_user_id' => $guardian->user_id],
+            'decided_at' => now(),
+        ]);
+    }
+
+    /**
      * Sent and waiting for the school's decision (new, or waiting for
      * documents).
      */

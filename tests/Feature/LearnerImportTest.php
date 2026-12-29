@@ -219,4 +219,48 @@ class LearnerImportTest extends TestCase
         $columns = LearnerSheet::columns(['learner name', 'class', 'adm no', 'mother', 'cell number', 'dob']);
         $this->assertEquals(['first_name' => 0, 'class' => 1, 'admission_number' => 2, 'parent_name' => 3, 'parent_phone' => 4, 'date_of_birth' => 5], $columns);
     }
+    public function test_learners_from_the_paper_register_are_added_one_by_one_with_their_parents_link(): void
+    {
+        $add = fn (string $first, string $last) => $this->actingAs($this->admin)->post(route('students.store'), [
+            'first_name' => $first,
+            'last_name' => $last,
+            'admission_number' => 'A'.(Student::withoutSchoolScope()->count() + 1),
+            'classroom_id' => $this->class->id,
+            'guardians' => [['name' => 'Mpho Mokoena', 'phone' => '5812 3456', 'relationship' => 'mother', 'can_pickup' => true]],
+            'next' => '1',
+        ]);
+
+        $add('Neo', 'Mokoena')->assertRedirect(route('students.create', ['added' => Student::withoutSchoolScope()->first()->id, 'class' => $this->class->id]));
+
+        $neo = Student::withoutSchoolScope()->where('first_name', 'Neo')->first();
+        $this->get(route('students.create', ['added' => $neo->id, 'class' => $this->class->id]))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('lastClass.id', $this->class->id)
+                ->where('added.name', 'Neo Mokoena')
+                ->where('added.parent', 'Mpho Mokoena'));
+
+        $add('Lerato', 'Mokoena');
+
+        // One login for the mother of both, and a link for each child in the list.
+        $this->assertSame(1, User::where('name', 'Mpho Mokoena')->count());
+        $links = Application::withoutSchoolScope()->where('status', 'update')->get();
+        $this->assertCount(2, $links);
+        $this->assertSame($this->class->grade_level_id, $links->first()->grade_level_id);
+
+        $this->get(route('students.import'))->assertInertia(fn (Assert $page) => $page->has('parents', 2));
+
+        $this->get(route('students.import.send', $links->first()))
+            ->assertRedirectContains('wa.me/26658123456');
+    }
+
+    public function test_a_learner_without_a_parent_gets_no_link(): void
+    {
+        $this->actingAs($this->admin)->post(route('students.store'), [
+            'first_name' => 'Neo',
+            'last_name' => 'Mokoena',
+            'admission_number' => 'A1',
+        ])->assertRedirect();
+
+        $this->assertSame(0, Application::withoutSchoolScope()->count());
+    }
 }

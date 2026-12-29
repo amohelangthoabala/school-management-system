@@ -6,6 +6,7 @@ use App\Actions\People\CreateGuardian;
 use App\Http\Controllers\Concerns\ScopesToSchool;
 use App\Http\Controllers\Controller;
 use App\Models\AcademicYear;
+use App\Models\Application;
 use App\Models\Classroom;
 use App\Models\Guardian;
 use App\Models\Student;
@@ -64,13 +65,30 @@ class StudentController extends Controller
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
+        // After "Save and add the next": the learner just added, so the office
+        // can send their parent the link, and the same class again.
+        $added = Application::query()
+            ->where('status', 'update')
+            ->where('student_id', $request->integer('added'))
+            ->with('student:id,first_name,last_name')
+            ->first();
+
+        $classroom = Classroom::find($request->integer('class'));
+
         return Inertia::render('students/create', [
             'placements' => ClassPlacements::grades(),
             'genderOptions' => Constants::selectOptions('gender'),
             'relationshipOptions' => Constants::selectOptions('guardian_relationship'),
             'nextAdmissionNumber' => Student::suggestAdmissionNumber(),
+            'lastClass' => $classroom ? ['id' => $classroom->id, 'grade_level_id' => $classroom->grade_level_id] : null,
+            'added' => $added ? [
+                'application_id' => $added->id,
+                'student_id' => $added->student_id,
+                'name' => $added->student->full_name,
+                'parent' => $added->guardian_name,
+            ] : null,
         ]);
     }
 
@@ -93,6 +111,7 @@ class StudentController extends Controller
             'guardians.*.relationship' => ['nullable', Constants::rule('guardian_relationship')],
             'guardians.*.is_primary_contact' => ['boolean'],
             'guardians.*.can_pickup' => ['boolean'],
+            'next' => ['boolean'],
         ], [], [
             'guardians.*.name' => 'guardian name',
             'guardians.*.phone' => 'guardian phone',
@@ -100,7 +119,7 @@ class StudentController extends Controller
 
         $student = DB::transaction(function () use ($data, $createGuardian, $request) {
             $student = Student::create([
-                ...Arr::except($data, ['classroom_id', 'guardians', 'photo']),
+                ...Arr::except($data, ['classroom_id', 'guardians', 'photo', 'next']),
                 'admission_date' => $data['admission_date'] ?? now()->toDateString(),
                 'status' => 'active',
             ]);
@@ -109,17 +128,32 @@ class StudentController extends Controller
                 $student->update(['photo_path' => self::storePhoto($request->file('photo'), $student)]);
             }
 
-            if (! empty($data['classroom_id'])) {
-                $this->enroll($student, Classroom::whereKey($data['classroom_id'])->firstOrFail());
+            $classroom = empty($data['classroom_id']) ? null : Classroom::whereKey($data['classroom_id'])->firstOrFail();
+
+            if ($classroom !== null) {
+                $this->enroll($student, $classroom);
             }
 
             foreach ($data['guardians'] ?? [] as $index => $guardianData) {
                 $guardian = $createGuardian->handle($guardianData);
                 $this->link($student, $guardian, $guardianData, $index === 0);
+
+                // The main contact gets a link to check the details and add
+                // what the office didn't have, then choose a password.
+                if ($index === 0) {
+                    Application::forExistingLearner($student, $classroom, $guardian, $guardianData['relationship'] ?? null);
+                }
             }
 
             return $student;
         });
+
+        if ($request->boolean('next')) {
+            return to_route('students.create', [
+                'added' => $student->id,
+                'class' => $data['classroom_id'] ?? null,
+            ]);
+        }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __(':name has been admitted.', ['name' => $student->full_name])]);
 

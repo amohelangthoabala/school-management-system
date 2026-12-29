@@ -24,6 +24,7 @@ export default function ClassPicker({
     name = 'classroom_id',
     idPrefix = 'place',
     defaultGradeId,
+    defaultClassId,
     error,
     required = false,
     laterLabel,
@@ -32,6 +33,8 @@ export default function ClassPicker({
     name?: string;
     idPrefix?: string;
     defaultGradeId?: number | null;
+    /** Start on this class (in the default grade). */
+    defaultClassId?: number | null;
     error?: string;
     required?: boolean;
     /** When set, the class may be left empty with this label. */
@@ -47,9 +50,10 @@ export default function ClassPicker({
         g?.classes[0];
     const [classId, setClassId] = useState(
         String(
-            initialGrade && !laterLabel
-                ? (firstOpen(initialGrade)?.id ?? '')
-                : '',
+            initialGrade?.classes.find((c) => c.id === defaultClassId)?.id ??
+                (initialGrade && !laterLabel
+                    ? (firstOpen(initialGrade)?.id ?? '')
+                    : ''),
         ),
     );
     const picked = grade?.classes.find((c) => String(c.id) === classId);

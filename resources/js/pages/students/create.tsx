@@ -1,5 +1,5 @@
 import { Form, Head, Link } from '@inertiajs/react';
-import { Plus, X } from 'lucide-react';
+import { CheckCircle2, MessageCircle, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import CheckboxField from '@/components/checkbox-field';
 import ClassPicker from '@/components/class-picker';
@@ -13,7 +13,8 @@ import PhoneInput from '@/components/phone-input';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { classes } from '@/routes/setup';
-import { create, index, store } from '@/routes/students';
+import { create, index, show, store } from '@/routes/students';
+import { send } from '@/routes/students/import';
 import type { Option } from '@/types';
 
 type Props = {
@@ -21,6 +22,13 @@ type Props = {
     genderOptions: Option[];
     relationshipOptions: Option[];
     nextAdmissionNumber: string;
+    lastClass: { id: number; grade_level_id: number } | null;
+    added: {
+        application_id: number;
+        student_id: number;
+        name: string;
+        parent: string | null;
+    } | null;
 };
 
 function Section({
@@ -52,9 +60,12 @@ export default function CreateStudent({
     genderOptions,
     relationshipOptions,
     nextAdmissionNumber,
+    lastClass,
+    added,
 }: Props) {
     // Stable keys so removing a guardian does not shuffle the others' inputs.
     const [guardianKeys, setGuardianKeys] = useState<number[]>([0]);
+    const [next, setNext] = useState(false);
     const today = new Date().toISOString().slice(0, 10);
 
     return (
@@ -63,10 +74,42 @@ export default function CreateStudent({
             <PageBody>
                 <PageHeader
                     title="Admit a student"
-                    description="Add the learner, place them in a class and link the people who look after them."
+                    description="Add the learner, place them in a class and link the people who look after them. Copying from the paper register? Use “Save and add the next” to go learner by learner."
                 />
 
-                <Form {...store.form()} className="grid gap-5">
+                {added && (
+                    <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
+                        <p className="flex items-start gap-2 text-sm">
+                            <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" />
+                            <span>
+                                <Link
+                                    href={show(added.student_id)}
+                                    className="font-medium underline"
+                                >
+                                    {added.name}
+                                </Link>{' '}
+                                is on Leseli. {added.parent ?? 'The parent'} can
+                                check the details and add what’s missing from a
+                                link.
+                            </span>
+                        </p>
+                        <Button size="sm" asChild className="shrink-0">
+                            <a
+                                href={send.url(added.application_id)}
+                                target="_blank"
+                                rel="noreferrer"
+                            >
+                                <MessageCircle /> Send on WhatsApp
+                            </a>
+                        </Button>
+                    </div>
+                )}
+
+                <Form
+                    {...store.form()}
+                    key={added?.student_id ?? 'new'}
+                    className="grid gap-5"
+                >
                     {({ processing, errors }) => {
                         const e = errors as Record<string, string | undefined>;
 
@@ -194,6 +237,10 @@ export default function CreateStudent({
                                             grades={placements}
                                             error={e.classroom_id}
                                             laterLabel="Place later"
+                                            defaultGradeId={
+                                                lastClass?.grade_level_id
+                                            }
+                                            defaultClassId={lastClass?.id}
                                         />
                                     )}
                                 </Section>
@@ -315,17 +362,32 @@ export default function CreateStudent({
                                     </div>
                                 </section>
 
-                                <div className="flex justify-end gap-2">
+                                <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                                     <Button variant="ghost" asChild>
                                         <Link href={index()}>Cancel</Link>
                                     </Button>
                                     <Button
                                         type="submit"
                                         size="lg"
+                                        variant="outline"
                                         disabled={processing}
+                                        onClick={() => setNext(false)}
+                                        name="next"
+                                        value="0"
                                     >
-                                        {processing && <Spinner />}
+                                        {processing && !next && <Spinner />}
                                         Admit student
+                                    </Button>
+                                    <Button
+                                        type="submit"
+                                        size="lg"
+                                        disabled={processing}
+                                        onClick={() => setNext(true)}
+                                        name="next"
+                                        value="1"
+                                    >
+                                        {processing && next && <Spinner />}
+                                        Save and add the next
                                     </Button>
                                 </div>
                             </>

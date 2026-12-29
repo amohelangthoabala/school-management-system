@@ -11,7 +11,6 @@ use App\Support\LearnerSheet;
 use App\Support\PhoneNumber;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -215,23 +214,6 @@ class ImportLearners
         StudentController::link($student, $guardian, ['relationship' => $l['relationship']], true);
 
         // The parent's link to check the child's details.
-        Application::create([
-            'school_id' => $student->school_id,
-            'reference' => Application::newReference(),
-            'token' => Str::random(40),
-            'status' => 'update',
-            'student_id' => $student->id,
-            'first_name' => $student->first_name,
-            'middle_name' => $student->middle_name,
-            'last_name' => $student->last_name,
-            'date_of_birth' => $student->date_of_birth,
-            'gender' => $student->gender,
-            'grade_level_id' => $classroom->grade_level_id,
-            'guardian_name' => $l['parent_name'],
-            'guardian_phone' => $l['parent_phone'],
-            'guardian_relationship' => $l['relationship'],
-            'details' => ['_parent_user_id' => $guardian->user_id],
-            'decided_at' => now(),
-        ]);
+        Application::forExistingLearner($student, $classroom, $guardian, $l['relationship']);
     }
 }
