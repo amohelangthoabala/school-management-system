@@ -115,6 +115,16 @@ class SchoolBrandingTest extends TestCase
         $this->assertSame('#ffffff', SchoolTheme::textOn('#8b1e3f'));
     }
 
+    public function test_buttons_use_the_main_colour_without_a_usable_highlight(): void
+    {
+        // Green and no highlight, or green and white: green buttons, not Leseli's yellow.
+        $this->assertStringContainsString('--highlight:#1a7a3a;--highlight-foreground:#ffffff', SchoolTheme::css('#1a7a3a', null));
+        $this->assertStringContainsString('--highlight:#1a7a3a;--highlight-foreground:#ffffff', SchoolTheme::css('#1a7a3a', '#ffffff'));
+
+        // A real highlight colour is kept.
+        $this->assertStringContainsString('--highlight:#e9b949', SchoolTheme::css('#1a7a3a', '#e9b949'));
+    }
+
     public function test_a_new_school_picks_its_colours_in_the_first_setup_step(): void
     {
         [$school, $admin] = $this->schoolWithAdmin();

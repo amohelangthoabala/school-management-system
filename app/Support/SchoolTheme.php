@@ -88,10 +88,23 @@ final class SchoolTheme
             ];
         }
 
-        if ($accent !== null && preg_match(self::HEX, $accent)) {
-            $accent = strtolower($accent);
-            $light['highlight'] = $dark['highlight'] = $accent;
-            $light['highlight-foreground'] = $dark['highlight-foreground'] = self::textOn($accent);
+        $accent = $accent !== null && preg_match(self::HEX, $accent) ? strtolower($accent) : null;
+
+        // Without a highlight colour, or with one too pale to see on white
+        // (a "green and white" school), buttons use the main colour rather
+        // than Leseli's yellow.
+        if (isset($light['primary']) && ($accent === null || self::contrast($accent, self::WHITE) < 1.5)) {
+            $light['highlight'] = $light['primary'];
+            $light['highlight-foreground'] = self::WHITE;
+            $dark['highlight'] = $dark['primary'];
+            $dark['highlight-foreground'] = self::DARK_BG;
+        }
+
+        if ($accent !== null) {
+            if (! isset($light['highlight'])) {
+                $light['highlight'] = $dark['highlight'] = $accent;
+                $light['highlight-foreground'] = $dark['highlight-foreground'] = self::textOn($accent);
+            }
             $light['print-accent'] = $dark['print-accent'] = $accent;
             $light['print-accent-text'] = $dark['print-accent-text'] = self::textOn($accent);
         }
