@@ -1,6 +1,9 @@
 <?php
 
 use App\Models\School;
+use App\Models\SignInLink;
+use App\Models\User;
+use App\Support\PhoneNumber;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Storage;
@@ -43,6 +46,59 @@ Artisan::command('school:verify {school : The school id or slug} {--undo : Remov
 
     return 0;
 })->purpose('Approve (verify) a school and publish its page');
+
+/*
+ * Until email is set up, a forgotten password is reset with a one-time link
+ * (the same "choose your password" page parents get). Send the printed link
+ * to the person on WhatsApp. Their old password keeps working until they
+ * choose a new one; the link works once, for 14 days.
+ */
+Artisan::command('leseli:reset-link {login : Their username, phone number or email}', function (string $login) {
+    $login = trim($login);
+
+    $users = match (true) {
+        str_contains($login, '@') => User::query()->where('email', strtolower($login))->get(),
+        PhoneNumber::looksLikePhone($login) => User::query()->where('phone', PhoneNumber::normalize($login))->get(),
+        default => User::query()->where('username', strtolower($login))->get(),
+    };
+
+    if ($users->isEmpty()) {
+        $this->error("No account found for \"{$login}\".");
+
+        return 1;
+    }
+
+    if ($users->count() > 1) {
+        $this->error('This number is used by more than one account. Use one of these usernames instead:');
+        $users->each(fn (User $u) => $this->line("  {$u->username} ({$u->name})"));
+
+        return 1;
+    }
+
+    $user = $users->first();
+    $school = $user->schools()->orderByPivot('joined_at', 'desc')->first();
+
+    if ($school === null) {
+        $this->error("{$user->name} doesn't belong to a school yet, so there is no page to send them to.");
+
+        return 1;
+    }
+
+    $link = SignInLink::issue($user, $school->id);
+
+    $this->info("Reset link for {$user->name} (username {$user->username}, {$school->name}):");
+    $this->line($link->url());
+    $this->newLine();
+    $this->line('Message to send on WhatsApp:');
+    $this->line(__('Dumela :name. Here is your link to choose a new password for :school on Leseli (it works once, for :days days): :url', [
+        'name' => strtok($user->name, ' '),
+        'school' => $school->name,
+        'days' => SignInLink::DAYS_VALID,
+        'url' => $link->url(),
+    ]));
+
+    return 0;
+})->purpose('Make a one-time link for someone to choose a new password');
 
 /*
  * After a round of testing on the server: removes every school, account,
