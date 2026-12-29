@@ -8,11 +8,14 @@ import {
     FileCheck2,
     Copy,
     ExternalLink,
+    FileText,
+    ImageIcon,
     MessageCircle,
     Phone,
     Settings2,
     XCircle,
 } from 'lucide-react';
+import type { Upload } from '@/components/applications/document-uploads';
 import ClassPicker from '@/components/class-picker';
 import type { PlacementGrade } from '@/components/class-picker';
 import EmptyState from '@/components/empty-state';
@@ -64,6 +67,8 @@ export type Application = {
     saved_at: string;
     reminded_at: string | null;
     documents_received: string[];
+    /** Photos or PDFs the parent sent, by document. */
+    uploads: Upload[];
     documents_requested_at: string | null;
     documents_whatsapp_url: string | null;
     office_notes: string | null;
@@ -577,6 +582,27 @@ export function OfficePanel({
                                     />
                                     {doc}
                                 </label>
+                                {a.uploads
+                                    .filter((u) => u.document === doc)
+                                    .map((u, i) => (
+                                        <a
+                                            key={u.id}
+                                            href={u.url}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="ml-6 flex items-center gap-1.5 text-xs text-primary underline-offset-4 hover:underline"
+                                        >
+                                            {u.is_image ? (
+                                                <ImageIcon className="size-3.5" />
+                                            ) : (
+                                                <FileText className="size-3.5" />
+                                            )}
+                                            Open {u.is_image ? 'photo' : 'PDF'}
+                                            {a.uploads.filter(
+                                                (x) => x.document === doc,
+                                            ).length > 1 && ` ${i + 1}`}
+                                        </a>
+                                    ))}
                             </li>
                         ))}
                     </ul>

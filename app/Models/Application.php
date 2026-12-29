@@ -7,6 +7,7 @@ use App\Support\AdmissionForm;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
 /**
@@ -45,6 +46,20 @@ class Application extends Model
         } while (static::withoutSchoolScope()->where('reference', $reference)->exists() || preg_match('/[O0I1]/', substr($reference, 3)));
 
         return $reference;
+    }
+
+    public function uploads(): HasMany
+    {
+        return $this->hasMany(ApplicationDocument::class)->orderBy('id');
+    }
+
+    /**
+     * The parent can add documents until the school decides, and after an
+     * acceptance too (the school may still be waiting for some).
+     */
+    public function takesDocuments(): bool
+    {
+        return in_array($this->status, ['draft', 'pending', 'documents', 'accepted'], true);
     }
 
     /**

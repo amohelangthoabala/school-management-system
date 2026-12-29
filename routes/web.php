@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admissions\AdmissionFormController;
 use App\Http\Controllers\Admissions\ApplicationController;
+use App\Http\Controllers\ApplicationDocumentController;
 use App\Http\Controllers\Assessment\ExamController;
 use App\Http\Controllers\Assessment\MarkController;
 use App\Http\Controllers\Assessment\MarkingScaleController;
@@ -43,6 +44,9 @@ Route::post('s/{school:slug}/apply', [PublicApplicationController::class, 'start
 Route::prefix('s/{school:slug}/apply/{token}')->where(['token' => '[A-Za-z0-9]{40}', 'step' => '[a-z_0-9]+'])->group(function () {
     Route::get('/', [PublicApplicationController::class, 'show'])->name('schools.apply.show');
     Route::post('send', [PublicApplicationController::class, 'submit'])->middleware('throttle:apply-send')->name('schools.apply.submit');
+    Route::post('documents', [ApplicationDocumentController::class, 'store'])->middleware('throttle:30,1')->name('schools.apply.documents.store');
+    Route::get('documents/{upload}', [ApplicationDocumentController::class, 'show'])->whereNumber('upload')->name('schools.apply.documents.show');
+    Route::delete('documents/{upload}', [ApplicationDocumentController::class, 'destroy'])->whereNumber('upload')->name('schools.apply.documents.destroy');
     Route::post('password', [PublicApplicationController::class, 'choosePassword'])->middleware('throttle:6,1')->name('schools.apply.password');
     Route::get('{step}', [PublicApplicationController::class, 'editStep'])->name('schools.apply.step');
     Route::put('{step}', [PublicApplicationController::class, 'save'])->middleware('throttle:apply-save')->name('schools.apply.save');
@@ -167,6 +171,7 @@ Route::middleware(['auth', 'school'])->group(function () {
         Route::put('applications/{application}/decline', [ApplicationController::class, 'decline'])->name('applications.decline');
         Route::put('applications/{application}/office', [ApplicationController::class, 'office'])->name('applications.office');
         Route::put('applications/{application}/documents', [ApplicationController::class, 'askForDocuments'])->name('applications.documents');
+        Route::get('applications/{application}/uploads/{upload}', [ApplicationController::class, 'upload'])->name('applications.upload');
 
         Route::get('students', [StudentController::class, 'index'])->name('students.index');
         Route::get('students/cards', [StudentCardController::class, 'index'])->name('students.cards');

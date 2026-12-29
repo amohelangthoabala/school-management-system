@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\People\CheckLearnerDetails;
 use App\Concerns\PasswordValidationRules;
+use App\Http\Controllers\Admissions\ApplicationController;
 use App\Http\Middleware\SetCurrentSchool;
 use App\Models\Application;
 use App\Models\School;
@@ -141,6 +142,8 @@ class PublicApplicationController extends Controller
             // What to bring, and once the school is waiting for documents,
             // which ones it still needs.
             'documents' => $documents,
+            'uploads' => ApplicationController::uploadsOf($application->load('uploads'), fn ($d) => route('schools.apply.documents.show', [$school, $application->token, $d->id])),
+            'takesDocuments' => $application->takesDocuments() && ! $application->isExisting(),
             'missingDocuments' => $application->status === 'documents'
                 ? array_values(array_diff($documents, $application->documents_received ?? []))
                 : [],

@@ -3,11 +3,13 @@
 namespace App\Http\Controllers\Admissions;
 
 use App\Actions\People\SaveParentAnswers;
+use App\Http\Controllers\ApplicationDocumentController;
 use App\Http\Controllers\Concerns\ScopesToSchool;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\People\StudentController;
 use App\Http\Controllers\PublicApplicationController;
 use App\Models\Application;
+use App\Models\ApplicationDocument;
 use App\Models\Classroom;
 use App\Models\School;
 use App\Models\SignInLink;
@@ -22,6 +24,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Applications parents sent from the school's public page. Accepting one
@@ -41,7 +44,7 @@ class ApplicationController extends Controller
 
         $applications = Application::query()
             ->where('status', $status)
-            ->with(['gradeLevel:id,name', 'student:id,first_name,last_name', 'decider:id,name'])
+            ->with(['gradeLevel:id,name', 'student:id,first_name,last_name', 'decider:id,name', 'uploads'])
             ->when(in_array($status, ['pending', 'documents'], true), fn ($q) => $q->oldest('submitted_at'))
             ->when($status === 'draft', fn ($q) => $q->latest('updated_at'))
             ->when(in_array($status, ['accepted', 'declined'], true), fn ($q) => $q->latest('decided_at'))
@@ -81,7 +84,7 @@ class ApplicationController extends Controller
     {
         $school = School::findOrFail($this->schoolId());
         $documents = AdmissionForm::settings($school)['documents'];
-        $application->load(['gradeLevel:id,name', 'student:id,first_name,last_name', 'decider:id,name']);
+        $application->load(['gradeLevel:id,name', 'student:id,first_name,last_name', 'decider:id,name', 'uploads']);
 
         return Inertia::render('applications/show', [
             'application' => $this->present($application, $school, $documents),
@@ -128,6 +131,7 @@ class ApplicationController extends Controller
             'whatsapp_url' => in_array($a->status, ['accepted', 'declined'], true) && $a->whatsAppNumber() ? route('applications.tell', $a) : null,
             'remind_url' => $a->status === 'draft' ? route('applications.remind', $a) : null,
             'documents_received' => $a->documents_received ?? [],
+            'uploads' => self::uploadsOf($a, fn (ApplicationDocument $d) => route('applications.upload', [$a, $d])),
             'documents_requested_at' => $a->documents_requested_at?->toIso8601String(),
             'documents_whatsapp_url' => $a->isUndecided() || $a->status === 'accepted' ? $this->documentsWhatsAppLink($a, $school, $documents) : null,
             'office_notes' => $a->office_notes,
@@ -258,6 +262,35 @@ class ApplicationController extends Controller
         ]);
 
         return back();
+    }
+
+    /**
+     * Open a document the parent sent.
+     */
+    public function upload(Application $application, ApplicationDocument $upload): StreamedResponse
+    {
+        abort_unless($upload->application_id === $application->id, 404);
+
+        return ApplicationDocumentController::stream($upload);
+    }
+
+    /**
+     * The parent's files, for a list beside each document's name.
+     *
+     * @param  callable(ApplicationDocument): string  $url
+     * @return list<array{id: int, document: string, name: string, size: int, is_image: bool, url: string, added_at: string}>
+     */
+    public static function uploadsOf(Application $application, callable $url): array
+    {
+        return $application->uploads->map(fn (ApplicationDocument $d) => [
+            'id' => $d->id,
+            'document' => $d->document,
+            'name' => $d->original_name,
+            'size' => $d->size,
+            'is_image' => $d->isImage(),
+            'url' => $url($d),
+            'added_at' => $d->created_at->toIso8601String(),
+        ])->values()->all();
     }
 
     public function decline(Request $request, Application $application): RedirectResponse

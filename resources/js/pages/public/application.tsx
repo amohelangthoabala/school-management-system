@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { useEffect } from 'react';
 import { textareaClass } from '@/components/admission-field';
+import DocumentUploads from '@/components/applications/document-uploads';
+import type { Upload } from '@/components/applications/document-uploads';
 import Field from '@/components/field';
 import InputError from '@/components/input-error';
 import PasswordInput from '@/components/password-input';
@@ -26,6 +28,10 @@ import { rememberApplication } from '@/lib/saved-applications';
 import { cn } from '@/lib/utils';
 import { login as schoolLogin } from '@/routes/schools';
 import { password, step as stepPage, submit } from '@/routes/schools/apply';
+import {
+    destroy as removeUpload,
+    store as storeUpload,
+} from '@/routes/schools/apply/documents';
 
 type AnswerSection = {
     key: string;
@@ -61,6 +67,8 @@ type Props = {
     declaration: string;
     documents: string[];
     missingDocuments: string[];
+    uploads: Upload[];
+    takesDocuments: boolean;
     account: {
         state: 'signed_in' | 'choose_password' | 'sign_in';
         child_url?: string;
@@ -84,6 +92,8 @@ export default function Application({
     declaration,
     documents,
     missingDocuments,
+    uploads,
+    takesDocuments,
     account,
 }: Props) {
     const [copied, copy] = useClipboard();
@@ -93,6 +103,13 @@ export default function Application({
     // A learner already at the school: the parent checks their details.
     const existing = a.existing;
     const editable = a.status === 'draft' || a.status === 'update';
+    const uploadProps = {
+        documents,
+        uploads,
+        storeUrl: storeUpload.url([...args]),
+        destroyUrl: (id: number) => removeUpload.url([...args, id]),
+        editable: takesDocuments,
+    };
 
     // After the last step the page opens at the declaration.
     useEffect(() => {
@@ -307,10 +324,10 @@ export default function Application({
                                 <>
                                     <Answers sections={answers} />
                                     {!existing && documents.length > 0 && (
-                                        <DocumentList
-                                            title="Documents to bring to the school"
-                                            documents={documents}
-                                            note="You can send the form now. The school will tell you when to bring them."
+                                        <DocumentUploads
+                                            {...uploadProps}
+                                            title="Documents"
+                                            note="Take a clear photo of each one, or add a PDF. If you don’t have one yet, send the form anyway: you can add it later from this page, or bring it to the school."
                                         />
                                     )}
                                     <SendForm
@@ -337,18 +354,31 @@ export default function Application({
                                     loginUrl={schoolLogin(school.slug).url}
                                 />
                             )}
-                            {a.status === 'documents' &&
+                            {takesDocuments && documents.length > 0 ? (
+                                <DocumentUploads
+                                    {...uploadProps}
+                                    title={
+                                        a.status === 'documents'
+                                            ? 'The school needs these documents'
+                                            : 'Documents'
+                                    }
+                                    stillNeeded={missingDocuments}
+                                    note={
+                                        school.phone
+                                            ? `Add a photo or PDF here, or bring them to the school office. Questions? Call ${school.phone}.`
+                                            : 'Add a photo or PDF here, or bring them to the school office.'
+                                    }
+                                />
+                            ) : (
+                                a.status === 'documents' &&
                                 missingDocuments.length > 0 && (
                                     <DocumentList
                                         title="Still needed"
                                         documents={missingDocuments}
-                                        note={
-                                            school.phone
-                                                ? `Bring them to the school office, or call ${school.phone} if you have a question.`
-                                                : 'Bring them to the school office.'
-                                        }
+                                        note="Bring them to the school office."
                                     />
-                                )}
+                                )
+                            )}
                             <Answers sections={answers} />
                         </>
                     )}

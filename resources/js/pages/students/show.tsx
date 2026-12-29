@@ -12,6 +12,7 @@ import {
     Star,
     UserPlus,
 } from 'lucide-react';
+import type { Upload } from '@/components/applications/document-uploads';
 import CheckboxField from '@/components/checkbox-field';
 import Field from '@/components/field';
 import FormDialog, { DeleteButton } from '@/components/form-dialog';
@@ -79,6 +80,7 @@ type Student = {
             rows: { label: string; value: string }[];
         }[];
     } | null;
+    documents: Upload[];
     guardians: GuardianLink[];
     enrollments: Enrollment[];
 };
@@ -670,11 +672,61 @@ export default function ShowStudent({
                     </aside>
                 </div>
 
+                {student.documents.length > 0 && (
+                    <Documents uploads={student.documents} />
+                )}
+
                 {student.admission_details && (
                     <ApplicationAnswers details={student.admission_details} />
                 )}
             </PageBody>
         </>
+    );
+}
+
+/** Photos or PDFs of the documents the parent sent with the application. */
+function Documents({ uploads }: { uploads: Upload[] }) {
+    // Older office browsers lack Object.groupBy.
+    const byDocument = [...new Set(uploads.map((u) => u.document))].map(
+        (doc) => [doc, uploads.filter((u) => u.document === doc)] as const,
+    );
+
+    return (
+        <section className="grid gap-3 rounded-2xl border border-border bg-card p-5 sm:p-6">
+            <div>
+                <h2 className="font-display text-xl font-semibold">
+                    Documents
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                    Sent by the parent with the application. Only the office
+                    sees these.
+                </p>
+            </div>
+            <ul className="grid gap-2 sm:grid-cols-2">
+                {byDocument.map(([doc, files]) => (
+                    <li
+                        key={doc}
+                        className="rounded-xl border border-border px-4 py-3"
+                    >
+                        <p className="text-sm font-medium">{doc}</p>
+                        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+                            {files.map((u, i) => (
+                                <a
+                                    key={u.id}
+                                    href={u.url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="text-sm text-primary underline-offset-4 hover:underline"
+                                >
+                                    Open {u.is_image ? 'photo' : 'PDF'}
+                                    {files.length > 1 && ` ${i + 1}`}
+                                </a>
+                            ))}
+                        </div>
+                    </li>
+                ))}
+            </ul>
+        </section>
     );
 }
 

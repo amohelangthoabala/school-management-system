@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\People;
 
 use App\Actions\People\CreateGuardian;
+use App\Http\Controllers\Admissions\ApplicationController;
 use App\Http\Controllers\Concerns\ScopesToSchool;
 use App\Http\Controllers\Controller;
 use App\Models\AcademicYear;
@@ -183,6 +184,13 @@ class StudentController extends Controller
                 'address' => $student->address,
                 'birth_certificate_number' => $student->birth_certificate_number,
                 'admission_details' => $student->admission_details,
+                // The documents the parent sent with the application.
+                'documents' => Application::query()
+                    ->where('student_id', $student->id)
+                    ->with('uploads')
+                    ->get()
+                    ->flatMap(fn (Application $a) => ApplicationController::uploadsOf($a, fn ($d) => route('applications.upload', [$a, $d])))
+                    ->values(),
                 'guardians' => $student->guardians->map(fn (Guardian $guardian) => [
                     'id' => $guardian->id,
                     'name' => $guardian->user->name,
