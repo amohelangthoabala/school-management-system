@@ -10,6 +10,7 @@ use App\Http\Controllers\Assessment\MarkController;
 use App\Http\Controllers\Assessment\MarkingScaleController;
 use App\Http\Controllers\Assessment\ReportCardController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\Fees\FeeController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\OnboardingController;
 use App\Http\Controllers\Parents\ChildController;
@@ -101,6 +102,12 @@ Route::middleware(['auth', 'school'])->group(function () {
     // Parents: their own children (checked in the controller).
     Route::get('children/{student}', [ChildController::class, 'show'])->name('children.show');
     Route::get('children/{student}/reports/{term}', [ChildController::class, 'report'])->name('children.report');
+    Route::post('children/{student}/payments', [ChildController::class, 'pay'])->middleware('throttle:10,1')->name('children.pay');
+
+    // Receipts and payment slips: the office, or the learner's parents
+    // (checked in the controller).
+    Route::get('fees/receipts/{payment}', [FeeController::class, 'receipt'])->name('fees.receipt');
+    Route::get('fees/payments/{payment}/proof', [FeeController::class, 'proof'])->name('fees.proof');
 
     // Marks: teachers enter them for the subjects they teach.
     Route::middleware('role:admin|teacher')->group(function () {
@@ -188,6 +195,21 @@ Route::middleware(['auth', 'school'])->group(function () {
         Route::put('applications/{application}/office', [ApplicationController::class, 'office'])->name('applications.office');
         Route::put('applications/{application}/documents', [ApplicationController::class, 'askForDocuments'])->name('applications.documents');
         Route::get('applications/{application}/uploads/{upload}', [ApplicationController::class, 'upload'])->name('applications.upload');
+
+        Route::prefix('fees')->name('fees.')->group(function () {
+            Route::get('/', [FeeController::class, 'index'])->name('index');
+            Route::get('setup', [FeeController::class, 'setup'])->name('setup');
+            Route::put('setup', [FeeController::class, 'saveSetup'])->name('setup.save');
+            Route::post('bill', [FeeController::class, 'bill'])->name('bill');
+            Route::post('remind', [FeeController::class, 'remind'])->name('remind');
+            Route::get('waiting', [FeeController::class, 'waiting'])->name('waiting');
+            Route::get('students/{student}', [FeeController::class, 'student'])->name('students.show');
+            Route::put('students/{student}', [FeeController::class, 'saveStudent'])->name('students.save');
+            Route::post('students/{student}/payments', [FeeController::class, 'pay'])->name('students.pay');
+            Route::put('payments/{payment}/confirm', [FeeController::class, 'confirm'])->name('payments.confirm');
+            Route::put('payments/{payment}/reject', [FeeController::class, 'reject'])->name('payments.reject');
+            Route::put('payments/{payment}/cancel', [FeeController::class, 'cancel'])->name('payments.cancel');
+        });
 
         Route::get('students', [StudentController::class, 'index'])->name('students.index');
         Route::get('students/cards', [StudentCardController::class, 'index'])->name('students.cards');

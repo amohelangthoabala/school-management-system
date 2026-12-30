@@ -10,4 +10,11 @@ class FeeCategory extends Model
     use BelongsToSchool;
 
     protected $guarded = ['id'];
+
+    protected function casts(): array
+    {
+        return [
+            'is_optional' => 'boolean',
+        ];
+    }
 }

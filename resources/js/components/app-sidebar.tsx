@@ -9,6 +9,7 @@ import {
     PenLine,
     LayoutGrid,
     Megaphone,
+    Wallet,
     School,
     Sparkles,
     UserRoundCog,
@@ -28,6 +29,7 @@ import {
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
 import { index as announcementsIndex } from '@/routes/announcements';
+import { index as feesIndex } from '@/routes/fees';
 import { index as marksIndex } from '@/routes/marks';
 import { index as reportsIndex } from '@/routes/reports';
 import { index as scalesIndex } from '@/routes/scales';
@@ -40,7 +42,7 @@ import { index as studentsIndex } from '@/routes/students';
 import type { NavItem } from '@/types';
 
 export function AppSidebar() {
-    const { auth, school, unreadAnnouncements } = usePage().props;
+    const { auth, school, unreadAnnouncements, feesWaiting } = usePage().props;
     const isAdmin = auth.roles.includes('admin');
     const isTeacher = auth.roles.includes('teacher');
 
@@ -65,6 +67,13 @@ export function AppSidebar() {
                       href: studentsIndex(),
                       icon: UsersRound,
                       tone: 'text-sky',
+                  },
+                  {
+                      title: 'Fees',
+                      href: feesIndex(),
+                      icon: Wallet,
+                      tone: 'text-board',
+                      badge: feesWaiting,
                   },
                   {
                       title: 'Applications',

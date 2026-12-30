@@ -58,6 +58,22 @@ return [
             'name' => 'leseli_sign_in',
             'text' => 'Dumela {{1}}. Your Leseli sign-in for {{2}}: phone number {{3}}, password {{4}}. Keep this message. Sign in here: {{5}}',
         ],
+        'fees_billed' => [
+            'name' => 'leseli_fees_billed',
+            'text' => 'Dumela {{1}}. {{2}}: {{3}}’s fees for {{4}} are {{5}}, due {{6}}. See them and how to pay on Leseli: {{7}}',
+        ],
+        'payment_received' => [
+            'name' => 'leseli_payment_received',
+            'text' => 'Dumela {{1}}. {{2}} received {{3}} for {{4}}, receipt {{5}}. Still to pay: {{6}}. Your receipts are on Leseli: {{7}}',
+        ],
+        'payment_not_confirmed' => [
+            'name' => 'leseli_payment_not_confirmed',
+            'text' => 'Dumela {{1}}. {{2}} could not confirm the payment of {{3}} you sent for {{4}}: {{5}}. Please check, or contact the school office: {{6}}',
+        ],
+        'fee_reminder' => [
+            'name' => 'leseli_fee_reminder',
+            'text' => 'Dumela {{1}}. A reminder from {{2}}: {{3}}’s school fees of {{4}} are still to pay. See how to pay on Leseli: {{5}}',
+        ],
         'announcement' => [
             'name' => 'leseli_announcement',
             'text' => 'News from {{1}}: {{2}}. Read it on Leseli: {{3}}',

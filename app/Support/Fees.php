@@ -1,0 +1,330 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\FeeCategory;
+use App\Models\FeeStructure;
+use App\Models\Invoice;
+use App\Models\Payment;
+use App\Models\PaymentAllocation;
+use App\Models\School;
+use App\Models\Student;
+use App\Models\StudentEnrollment;
+use App\Models\Term;
+use App\Models\User;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * School fees as the office works with them.
+ *
+ * Each grade has an amount per fee for a term (fee_structures: one per
+ * grade per year, items per fee). Optional fees (transport) are charged
+ * only to learners who take them; a learner's discount comes off the total.
+ * Billing a term makes one bill (invoice) per learner. Payments go against
+ * the family's oldest unpaid bills first; anything over is credit for the
+ * next bill.
+ */
+class Fees
+{
+    public const DEFAULT_SETTINGS = [
+        'mpesa' => null,
+        'ecocash' => null,
+        'bank' => null,
+        'due_days' => 14,
+    ];
+
+    /**
+     * @return array{mpesa: string|null, ecocash: string|null, bank: string|null, due_days: int}
+     */
+    public static function settings(School $school): array
+    {
+        return [...self::DEFAULT_SETTINGS, ...($school->fee_settings ?? [])];
+    }
+
+    /**
+     * "M1,250.00"
+     */
+    public static function money(float|string|null $amount): string
+    {
+        return 'M'.number_format((float) $amount, 2);
+    }
+
+    /**
+     * The fee structure for a grade in a year, made if it isn't there yet.
+     */
+    public static function structure(int $yearId, int $gradeLevelId): FeeStructure
+    {
+        return FeeStructure::firstOrCreate(
+            ['academic_year_id' => $yearId, 'grade_level_id' => $gradeLevelId, 'term_id' => null],
+            ['name' => 'Fees per term', 'is_active' => true],
+        );
+    }
+
+    /**
+     * What a learner pays for a term: their grade's fees, the extras they
+     * take, less their discount.
+     *
+     * @return list<array{fee_category_id: int|null, fee_structure_item_id: int|null, description: string, amount: float}>
+     */
+    public static function linesFor(Student $student, int $gradeLevelId, int $yearId): array
+    {
+        $structure = FeeStructure::query()
+            ->where('academic_year_id', $yearId)
+            ->where('grade_level_id', $gradeLevelId)
+            ->whereNull('term_id')
+            ->with('items.feeCategory')
+            ->first();
+
+        if ($structure === null) {
+            return [];
+        }
+
+        $extras = $student->feeExtras()->pluck('fee_categories.id')->all();
+
+        $lines = $structure->items
+            ->filter(fn ($item) => (float) $item->amount > 0 && $item->feeCategory !== null)
+            ->filter(fn ($item) => ! $item->feeCategory->is_optional || in_array($item->fee_category_id, $extras, true))
+            ->sortBy(fn ($item) => [$item->feeCategory->is_optional, $item->feeCategory->sort_order, $item->feeCategory->id])
+            ->map(fn ($item) => [
+                'fee_category_id' => $item->fee_category_id,
+                'fee_structure_item_id' => $item->id,
+                'description' => $item->feeCategory->name,
+                'amount' => (float) $item->amount,
+            ])
+            ->values()
+            ->all();
+
+        $total = array_sum(array_column($lines, 'amount'));
+        $discount = self::discount($student, $total);
+
+        if ($discount > 0) {
+            $lines[] = [
+                'fee_category_id' => null,
+                'fee_structure_item_id' => null,
+                'description' => $student->fee_discount_reason ?: __('Discount'),
+                'amount' => -$discount,
+            ];
+        }
+
+        return $lines;
+    }
+
+    public static function discount(Student $student, float $total): float
+    {
+        $value = (float) $student->fee_discount;
+
+        return match ($student->fee_discount_type) {
+            'percent' => round($total * min($value, 100) / 100, 2),
+            'amount' => min($value, $total),
+            default => 0.0,
+        };
+    }
+
+    /**
+     * Learners in a class this term's year, with their grade.
+     *
+     * @return Collection<int, StudentEnrollment>
+     */
+    public static function enrolled(Term $term): Collection
+    {
+        return StudentEnrollment::query()
+            ->whereNull('left_on')
+            ->where('status', 'active')
+            ->whereHas('classroom', fn ($q) => $q->where('academic_year_id', $term->academic_year_id))
+            ->whereHas('student', fn ($q) => $q->where('status', 'active'))
+            ->with(['classroom:id,grade_level_id,name', 'student'])
+            ->get()
+            ->unique('student_id')
+            ->values();
+    }
+
+    /**
+     * One bill per learner for the term (learners already billed are left
+     * as they are). Credit from earlier payments goes on the new bills.
+     *
+     * @return Collection<int, Invoice> the new bills
+     */
+    public static function billTerm(Term $term, string $dueDate, ?int $staffId = null): Collection
+    {
+        $billed = Invoice::where('term_id', $term->id)->pluck('student_id')->all();
+
+        return self::enrolled($term)
+            ->reject(fn (StudentEnrollment $e) => in_array($e->student_id, $billed, true))
+            ->map(function (StudentEnrollment $e) use ($term, $dueDate, $staffId) {
+                $lines = self::linesFor($e->student, $e->classroom->grade_level_id, $term->academic_year_id);
+
+                if ($lines === [] || array_sum(array_column($lines, 'amount')) <= 0) {
+                    return null;
+                }
+
+                return DB::transaction(function () use ($e, $term, $dueDate, $staffId, $lines) {
+                    $invoice = Invoice::create([
+                        'student_id' => $e->student_id,
+                        'academic_year_id' => $term->academic_year_id,
+                        'term_id' => $term->id,
+                        'invoice_number' => self::nextInvoiceNumber(),
+                        'due_date' => $dueDate,
+                        'status' => 'pending',
+                        'issued_by' => $staffId,
+                    ]);
+
+                    foreach ($lines as $line) {
+                        $invoice->items()->create($line);
+                    }
+
+                    $invoice->recalculate();
+                    self::applyCredit($e->student);
+
+                    return $invoice->fresh();
+                });
+            })
+            ->filter()
+            ->values();
+    }
+
+    public static function nextInvoiceNumber(): string
+    {
+        $prefix = 'INV-'.now()->format('y').'-';
+        $last = Invoice::where('invoice_number', 'like', $prefix.'%')->orderByDesc('id')->value('invoice_number');
+
+        return $prefix.str_pad((string) ((int) substr((string) $last, strlen($prefix)) + 1), 4, '0', STR_PAD_LEFT);
+    }
+
+    public static function nextReceiptNumber(): string
+    {
+        $prefix = 'R-'.now()->format('y').'-';
+        $last = Payment::where('receipt_number', 'like', $prefix.'%')->orderByDesc('id')->value('receipt_number');
+
+        return $prefix.str_pad((string) ((int) substr((string) $last, strlen($prefix)) + 1), 4, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * The learner and their brothers and sisters (learners who share a
+     * parent), whose fees are often paid together.
+     *
+     * @return Collection<int, Student>
+     */
+    public static function family(Student $student): Collection
+    {
+        $guardianIds = DB::table('student_guardians')->where('student_id', $student->id)->pluck('guardian_id');
+
+        $ids = DB::table('student_guardians')
+            ->whereIn('guardian_id', $guardianIds)
+            ->pluck('student_id')
+            ->push($student->id)
+            ->unique();
+
+        return Student::whereIn('id', $ids)->orderByDesc('date_of_birth')->orderBy('first_name')->get()
+            // The learner first.
+            ->sortBy(fn (Student $s) => $s->id === $student->id ? 0 : 1)
+            ->values();
+    }
+
+    /**
+     * What the family still owes, oldest bills first.
+     *
+     * @param  Collection<int, int>|list<int>  $studentIds
+     * @return Collection<int, Invoice>
+     */
+    public static function unpaid(Collection|array $studentIds): Collection
+    {
+        return Invoice::query()
+            ->whereIn('student_id', $studentIds)
+            ->where('status', '!=', 'cancelled')
+            ->where('balance', '>', 0)
+            ->orderByRaw('due_date is null')
+            ->orderBy('due_date')
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * Put a confirmed payment against the family's oldest unpaid bills.
+     * Whatever is left over stays as credit for the next bill.
+     */
+    public static function allocate(Payment $payment): void
+    {
+        if ($payment->status !== 'successful' || $payment->student === null) {
+            return;
+        }
+
+        $left = round((float) $payment->amount - (float) $payment->allocations()->sum('amount_allocated'), 2);
+
+        foreach (self::unpaid(self::family($payment->student)->pluck('id')) as $invoice) {
+            if ($left <= 0) {
+                break;
+            }
+
+            $amount = min($left, (float) $invoice->balance);
+            PaymentAllocation::create(['payment_id' => $payment->id, 'invoice_id' => $invoice->id, 'amount_allocated' => $amount]);
+            $invoice->recalculate();
+            $left = round($left - $amount, 2);
+        }
+    }
+
+    /**
+     * Earlier payments that were more than was owed, put on new bills.
+     */
+    public static function applyCredit(Student $student): void
+    {
+        Payment::query()
+            ->whereIn('student_id', self::family($student)->pluck('id'))
+            ->where('status', 'successful')
+            ->withSum('allocations', 'amount_allocated')
+            ->orderBy('paid_at')
+            ->get()
+            ->filter(fn (Payment $p) => (float) $p->amount - (float) $p->allocations_sum_amount_allocated > 0.004)
+            ->each(fn (Payment $p) => self::allocate($p));
+    }
+
+    /**
+     * Money paid but not yet against a bill.
+     */
+    public static function credit(Collection $studentIds): float
+    {
+        $paid = (float) Payment::whereIn('student_id', $studentIds)->where('status', 'successful')->sum('amount');
+        $allocated = (float) PaymentAllocation::whereHas('payment', fn ($q) => $q->whereIn('student_id', $studentIds)->where('status', 'successful'))->sum('amount_allocated');
+
+        return max(round($paid - $allocated, 2), 0);
+    }
+
+    /**
+     * The parent who hears about a learner's fees: the main contact if they
+     * take the school's messages, otherwise any parent who does.
+     */
+    public static function contact(Student $student): ?User
+    {
+        $guardian = $student->guardians()
+            ->wherePivot('receives_notifications', true)
+            ->with('user')
+            ->get()
+            ->sortByDesc(fn ($g) => (bool) $g->pivot->is_primary_contact)
+            ->first();
+
+        return $guardian?->user;
+    }
+
+    /**
+     * A WhatsApp message about a learner's fees to their parent.
+     *
+     * @param  list<string>  $params
+     */
+    public static function tell(Student $student, string $template, array $params, ?object $related = null): bool
+    {
+        $parent = self::contact($student);
+
+        return $parent !== null
+            && WhatsApp::queue($parent, $template, [strtok(trim($parent->name), ' ') ?: $parent->name, ...$params], $student->school_id, $related) !== null;
+    }
+
+    /**
+     * Fee lines for the setup screen: the school's fees in order.
+     *
+     * @return Collection<int, FeeCategory>
+     */
+    public static function categories(): Collection
+    {
+        return FeeCategory::query()->orderBy('is_optional')->orderBy('sort_order')->orderBy('id')->get();
+    }
+}

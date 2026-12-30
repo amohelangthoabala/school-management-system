@@ -5,13 +5,20 @@ namespace App\Http\Controllers\Parents;
 use App\Http\Controllers\AnnouncementController;
 use App\Http\Controllers\Assessment\ReportCardController;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Fees\FeeController;
 use App\Models\Exam;
 use App\Models\ExamResult;
 use App\Models\Guardian;
+use App\Models\Invoice;
+use App\Models\Payment;
 use App\Models\ReportCard;
+use App\Models\School;
 use App\Models\Student;
 use App\Models\Term;
+use App\Support\Fees;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -83,6 +90,7 @@ class ChildController extends Controller
             'marks' => $marks,
             'reports' => $reports,
             'announcements' => AnnouncementController::latestFor($request->user(), $classroom ? [$classroom->id] : [], 5),
+            'fees' => $this->fees($student),
         ]);
     }
 
@@ -100,6 +108,71 @@ class ChildController extends Controller
             ->firstOrFail();
 
         return ReportCardController::printPage($term, $card->classroom, $student->id, route('children.show', $student));
+    }
+
+    /**
+     * The child's fees, with their brothers' and sisters' (paid together),
+     * and how to pay. Nothing when the school doesn't use fees on Leseli.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function fees(Student $student): ?array
+    {
+        $family = Fees::family($student);
+
+        if (! Invoice::whereIn('student_id', $family->pluck('id'))->exists()) {
+            return null;
+        }
+
+        return [
+            ...FeeController::account($family),
+            'how' => Fees::settings(School::findOrFail($student->school_id)),
+        ];
+    }
+
+    /**
+     * The parent paid (bank, M-Pesa, EcoCash) and sends a photo of the slip
+     * or message. The office checks it and confirms; then the receipt comes.
+     */
+    public function pay(Request $request, Student $student): RedirectResponse
+    {
+        $this->authorizeParent($request, $student);
+
+        $data = $request->validate([
+            'amount' => ['required', 'numeric', 'min:1', 'max:1000000'],
+            'gateway' => ['required', Rule::in(['mpesa', 'ecocash', 'bank'])],
+            'reference' => ['nullable', 'string', 'max:60'],
+            'paid_on' => ['required', 'date', 'before_or_equal:today'],
+            'proof' => ['required', 'file', 'mimes:jpg,jpeg,png,webp,heic,pdf', 'max:8192'],
+        ], [
+            'proof.required' => __('Add a photo of the bank slip or the payment message.'),
+            'proof.mimes' => __('Add a photo or a PDF.'),
+            'proof.max' => __('That file is too big (8 MB at most).'),
+        ]);
+
+        $file = $request->file('proof');
+        $path = $file->store("payments/{$student->school_id}", 'local');
+        abort_if($path === false, 500);
+
+        Payment::create([
+            'student_id' => $student->id,
+            'payer_id' => $request->user()->id,
+            'payer_name' => $request->user()->name,
+            'payer_phone' => $request->user()->phone,
+            'amount' => $data['amount'],
+            'method' => $data['gateway'] === 'bank' ? 'bank_transfer' : 'mobile_money',
+            'gateway' => $data['gateway'],
+            'gateway_reference' => $data['reference'] ?? null,
+            'status' => 'pending',
+            'paid_at' => $data['paid_on'],
+            'proof_path' => $path,
+            'proof_name' => mb_substr($file->getClientOriginalName() ?: 'proof', 0, 200),
+            'proof_mime' => $file->getMimeType(),
+        ]);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Sent. The school checks it and sends your receipt.')]);
+
+        return back();
     }
 
     private function authorizeParent(Request $request, Student $student): void

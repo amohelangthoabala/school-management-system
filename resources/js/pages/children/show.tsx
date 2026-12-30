@@ -2,6 +2,8 @@ import { Head, Link } from '@inertiajs/react';
 import { ArrowLeft, FileText, GraduationCap, UserRound } from 'lucide-react';
 import type { Announcement } from '@/components/announcements/announcement-card';
 import LatestAnnouncements from '@/components/announcements/latest-announcements';
+import ChildFees from '@/components/fees/child-fees';
+import type { ChildFeesData } from '@/components/fees/child-fees';
 import { PageBody } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { useInitials } from '@/hooks/use-initials';
@@ -46,6 +48,7 @@ type Props = {
     marks: Mark[];
     reports: IssuedReport[];
     announcements: Announcement[];
+    fees: ChildFeesData | null;
 };
 
 const number = (n: number) => String(Number(n.toFixed(1)));
@@ -56,6 +59,7 @@ export default function ChildShow({
     marks,
     reports,
     announcements,
+    fees,
 }: Props) {
     const getInitials = useInitials();
 
@@ -110,6 +114,14 @@ export default function ChildShow({
                         </div>
                     </div>
                 </section>
+
+                {fees && (
+                    <ChildFees
+                        fees={fees}
+                        childId={child.id}
+                        childName={child.full_name}
+                    />
+                )}
 
                 <LatestAnnouncements announcements={announcements} />
 

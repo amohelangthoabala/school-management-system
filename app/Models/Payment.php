@@ -26,6 +26,17 @@ class Payment extends Model
      *
      * @return BelongsTo<User, $this>
      */
+    /**
+     * Sent by a parent, waiting for the office to check it.
+     */
+    public function isWaiting(): bool
+    {
+        return $this->status === 'pending';
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function payer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'payer_id');

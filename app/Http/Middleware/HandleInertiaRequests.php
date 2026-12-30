@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Http\Controllers\AnnouncementController;
+use App\Models\Payment;
 use App\Models\School;
 use App\Support\CurrentSchool;
 use App\Support\SchoolTheme;
@@ -68,6 +69,10 @@ class HandleInertiaRequests extends Middleware
             // A parent's announcements not opened yet, for the menu's badge.
             'unreadAnnouncements' => fn () => $user && $school && $user->hasRole('parent') && ! $user->hasAnyRole(['admin', 'teacher'])
                 ? AnnouncementController::unreadCount($user)
+                : 0,
+            // Payments parents sent that the office hasn't checked yet.
+            'feesWaiting' => fn () => $user && $school && $user->hasRole('admin')
+                ? Payment::where('status', 'pending')->count()
                 : 0,
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];

@@ -31,6 +31,7 @@ class Student extends Model
             'date_of_birth' => 'date',
             'admission_date' => 'date',
             'admission_details' => 'array',
+            'fee_discount' => 'decimal:2',
         ];
     }
 
@@ -93,6 +94,16 @@ class Student extends Model
             ->using(StudentGuardian::class)
             ->withPivot(['id', 'school_id', 'relationship', 'is_primary_contact', 'can_pickup', 'receives_notifications'])
             ->withTimestamps();
+    }
+
+    /**
+     * The optional fees this learner pays (transport, lunch).
+     *
+     * @return BelongsToMany<FeeCategory, $this>
+     */
+    public function feeExtras(): BelongsToMany
+    {
+        return $this->belongsToMany(FeeCategory::class, 'student_fee_extras')->withPivot('school_id');
     }
 
     /**

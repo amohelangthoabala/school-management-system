@@ -37,6 +37,7 @@ class School extends Model
             'applications_open_on' => 'date',
             'applications_close_on' => 'date',
             'admission_form' => 'array',
+            'fee_settings' => 'array',
         ];
     }
 
