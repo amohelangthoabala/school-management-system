@@ -225,6 +225,7 @@ return [
     'fee_charged' => [
         'term' => 'Every term',
         'year' => 'Once a year',
+        'joining' => 'When a learner joins',
     ],
 
     'invoice_status' => [

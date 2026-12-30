@@ -216,7 +216,7 @@ class FeeController extends Controller
                 $category->fill([
                     'name' => trim($fee['name']),
                     'charged' => $fee['charged'],
-                    'is_optional' => (bool) ($fee['is_optional'] ?? false),
+                    'is_optional' => $fee['charged'] !== 'joining' && (bool) ($fee['is_optional'] ?? false),
                     'varies_by_term' => $varies,
                     'sort_order' => $i,
                     'retired_at' => null,
@@ -562,7 +562,7 @@ class FeeController extends Controller
                 'admission_number' => $payment->student?->admission_number,
                 'recorded_by' => $payment->recorder?->user?->name,
                 'lines' => $payment->allocations->map(fn ($a) => [
-                    'description' => trim(($a->invoice?->term?->name ?? __('Fees')).' · '.$a->invoice?->student?->first_name.' '.$a->invoice?->student?->last_name).' ('.$a->invoice?->invoice_number.')',
+                    'description' => trim(($a->invoice?->title ?? $a->invoice?->term?->name ?? __('Fees')).' · '.$a->invoice?->student?->first_name.' '.$a->invoice?->student?->last_name).' ('.$a->invoice?->invoice_number.')',
                     'amount' => (float) $a->amount_allocated,
                 ]),
                 'credit' => round((float) $payment->amount - (float) $payment->allocations->sum('amount_allocated'), 2),
@@ -669,7 +669,7 @@ class FeeController extends Controller
                 'number' => $i->invoice_number,
                 'student_id' => $i->student_id,
                 'child' => $family->firstWhere('id', $i->student_id)?->first_name,
-                'term' => trim(($i->term?->name ?? '').($i->academicYear ? ', '.$i->academicYear->name : ''), ', '),
+                'term' => $i->title ?? trim(($i->term?->name ?? '').($i->academicYear ? ', '.$i->academicYear->name : ''), ', '),
                 'due_date' => $i->due_date?->format('j F Y'),
                 'overdue' => Fees::dueNow($i) > 0,
                 'due_now' => Fees::dueNow($i),

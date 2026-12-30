@@ -1,3 +1,6 @@
+import { joiningAmount } from '@/components/fees/joining-fee';
+import type { JoiningSummary } from '@/components/fees/joining-fee';
+import { money } from '@/lib/money';
 import { Head, Link, usePage } from '@inertiajs/react';
 import {
     ArrowRight,
@@ -31,6 +34,7 @@ type Props = {
         country: string | null;
         applications_open: boolean;
         window: ApplicationWindow | null;
+        joining: JoiningSummary | null;
     };
     /** Why parents can't apply yet; only the school's admins get this. */
     ownerNote: keyof typeof OWNER_NOTES | null;
@@ -283,6 +287,28 @@ export default function PublicSchool({ page, ownerNote }: Props) {
                                             </span>
                                             .
                                         </>
+                                    )}
+                                </li>
+                            )}
+                            {page.applications_open && page.joining && (
+                                <li>
+                                    <span className="font-medium text-foreground">
+                                        {page.joining.names.length === 1
+                                            ? page.joining.names[0]
+                                            : 'Joining fees'}
+                                        :
+                                    </span>{' '}
+                                    {joiningAmount(page.joining)}, paid once
+                                    your child is admitted.
+                                    {page.joining.total === null && (
+                                        <span className="block text-xs">
+                                            {page.joining.by_grade
+                                                .map(
+                                                    (g) =>
+                                                        `${g.grade} ${money(g.amount)}`,
+                                                )
+                                                .join(' · ')}
+                                        </span>
                                     )}
                                 </li>
                             )}

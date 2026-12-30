@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils';
 import { index, setup } from '@/routes/fees';
 import { save } from '@/routes/fees/setup';
 
-type Charged = 'term' | 'year';
+type Charged = 'term' | 'year' | 'joining';
 type Amount = number | string;
 
 type Fee = {
@@ -99,7 +99,7 @@ export default function FeeSetup({
     // What one grade pays in a term, and in the year, for the fees everyone pays.
     const termTotal = (gradeId: number, termIndex: number) =>
         form.data.fees
-            .filter((f) => !f.is_optional)
+            .filter((f) => !f.is_optional && f.charged !== 'joining')
             .reduce((sum, f) => {
                 if (f.charged === 'year') {
                     return (
@@ -118,6 +118,12 @@ export default function FeeSetup({
         terms.length > 0
             ? terms.reduce((sum, _, i) => sum + termTotal(gradeId, i), 0)
             : termTotal(gradeId, 0);
+    // What a new learner pays once, on joining.
+    const joiningTotal = (gradeId: number) =>
+        form.data.fees
+            .filter((f) => f.charged === 'joining')
+            .reduce((sum, f) => sum + num(f.amounts[gradeId]), 0);
+    const hasJoiningFees = form.data.fees.some((f) => f.charged === 'joining');
     const hasYearFees = form.data.fees.some(
         (f) => f.charged === 'year' && !f.is_optional,
     );
@@ -232,6 +238,11 @@ export default function FeeSetup({
                                                 The year
                                             </th>
                                         )}
+                                        {hasJoiningFees && (
+                                            <th className="py-1 pl-4 text-right font-medium">
+                                                New learners, once
+                                            </th>
+                                        )}
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -257,6 +268,11 @@ export default function FeeSetup({
                                             {terms.length > 0 && (
                                                 <td className="py-1.5 text-right font-semibold tabular-nums">
                                                     {money(yearTotal(g.id))}
+                                                </td>
+                                            )}
+                                            {hasJoiningFees && (
+                                                <td className="py-1.5 pl-4 text-right text-muted-foreground tabular-nums">
+                                                    {money(joiningTotal(g.id))}
                                                 </td>
                                             )}
                                         </tr>
@@ -624,13 +640,18 @@ function FeeCard({
             <div className="grid gap-2">
                 <p className="text-sm font-medium">Charged</p>
                 <div
-                    className="grid grid-cols-2 gap-2 sm:max-w-md"
+                    className="grid gap-2 sm:max-w-2xl sm:grid-cols-3"
                     role="radiogroup"
                 >
                     {(
                         [
                             ['term', 'Every term', 'Tuition, levies'],
                             ['year', 'Once a year', 'Books, an annual levy'],
+                            [
+                                'joining',
+                                'When a learner joins',
+                                'Registration, admission',
+                            ],
                         ] as const
                     ).map(([value, label, hint]) => (
                         <button
@@ -657,28 +678,38 @@ function FeeCard({
                 </div>
             </div>
 
+            {fee.charged === 'joining' && (
+                <p className="rounded-lg bg-muted/60 px-3 py-2 text-sm text-muted-foreground">
+                    Billed once, when you admit a child from Applications (you
+                    can waive it there), or when you add a new learner and tick
+                    it. Parents see it on your school page before they apply.
+                </p>
+            )}
+
             <div className="grid gap-2 text-sm">
-                <label className="flex items-start gap-2">
-                    <input
-                        type="checkbox"
-                        checked={fee.is_optional}
-                        onChange={(e) =>
-                            onChange({ is_optional: e.target.checked })
-                        }
-                        className="mt-0.5 size-4 accent-[var(--primary)]"
-                    />
-                    <span>
-                        Only some learners pay this (like transport or food)
-                        {fee.is_optional && (
-                            <span className="block text-muted-foreground">
-                                {fee.takers
-                                    ? `${fee.takers} ${fee.takers === 1 ? 'learner takes' : 'learners take'} it. `
-                                    : ''}
-                                Tick it on each learner’s fees page.
-                            </span>
-                        )}
-                    </span>
-                </label>
+                {fee.charged !== 'joining' && (
+                    <label className="flex items-start gap-2">
+                        <input
+                            type="checkbox"
+                            checked={fee.is_optional}
+                            onChange={(e) =>
+                                onChange({ is_optional: e.target.checked })
+                            }
+                            className="mt-0.5 size-4 accent-[var(--primary)]"
+                        />
+                        <span>
+                            Only some learners pay this (like transport or food)
+                            {fee.is_optional && (
+                                <span className="block text-muted-foreground">
+                                    {fee.takers
+                                        ? `${fee.takers} ${fee.takers === 1 ? 'learner takes' : 'learners take'} it. `
+                                        : ''}
+                                    Tick it on each learner’s fees page.
+                                </span>
+                            )}
+                        </span>
+                    </label>
+                )}
                 {fee.charged === 'term' && terms.length > 1 && (
                     <label className="flex items-start gap-2">
                         <input
@@ -795,7 +826,9 @@ function FeeCard({
                         label={
                             fee.charged === 'year'
                                 ? 'For the year, same for every grade'
-                                : 'Per term, same for every grade'
+                                : fee.charged === 'joining'
+                                  ? 'Once, same for every grade'
+                                  : 'Per term, same for every grade'
                         }
                         htmlFor={`all-${i}`}
                         className="w-60"

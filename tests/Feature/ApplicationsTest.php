@@ -7,6 +7,7 @@ use App\Models\AcademicYear;
 use App\Models\Application;
 use App\Models\Classroom;
 use App\Models\GradeLevel;
+use App\Models\Invoice;
 use App\Models\NotificationMessage;
 use App\Models\School;
 use App\Models\SignInLink;
@@ -666,6 +667,47 @@ class ApplicationsTest extends TestCase
 
         // Someone at a school keeps theirs.
         $this->assertNotNull($this->admin->fresh());
+    }
+
+    public function test_the_registration_fee_shows_before_applying_and_is_billed_on_admission(): void
+    {
+        $this->publish();
+        $this->withSession(['current_school_id' => $this->school->id]);
+        $this->actingAs($this->admin)->put(route('fees.setup.save'), [
+            'fees' => [
+                ['name' => 'Registration', 'charged' => 'joining', 'amounts' => [$this->grade->id => 350]],
+                ['name' => 'Tuition', 'charged' => 'term', 'amounts' => [$this->grade->id => 1500]],
+            ],
+            'settings' => ['due_days' => 14, 'plan' => 'none'],
+        ])->assertSessionHasNoErrors();
+        auth()->logout();
+
+        $this->get(route('schools.public', $this->school))->assertInertia(fn (Assert $page) => $page
+            ->where('page.joining.total', 350)
+            ->where('page.joining.names', ['Registration']));
+
+        $application = $this->applyFully();
+        $this->get(route('schools.apply.show', [$this->school, $application->token]))
+            ->assertInertia(fn (Assert $page) => $page->where('joiningFee', ['name' => 'Registration', 'amount' => 350, 'balance' => null]));
+
+        $this->actingAs($this->admin)->put(route('applications.accept', $application), ['classroom_id' => $this->class->id, 'admission_number' => 'MPS-0042', 'charge_joining' => '1'])
+            ->assertSessionHasNoErrors();
+
+        $student = Student::withoutSchoolScope()->firstWhere('admission_number', 'MPS-0042');
+        $bill = Invoice::withoutSchoolScope()->where('student_id', $student->id)->sole();
+        $this->assertSame('Registration', $bill->title);
+        $this->assertNull($bill->term_id);
+        $this->assertSame(350.0, (float) $bill->total_amount);
+        $this->assertStringContainsString('registration are M350.00', NotificationMessage::withoutSchoolScope()->where('template', 'fees_billed')->sole()->payload['text']);
+
+        $this->get(route('schools.apply.show', [$this->school, $application->token]))
+            ->assertInertia(fn (Assert $page) => $page->where('joiningFee.balance', 350));
+
+        // A waived fee bills nothing.
+        $second = Application::withoutSchoolScope()->create([...$application->only(['school_id', 'user_id', 'grade_level_id', 'first_name', 'guardian_name', 'guardian_phone']), 'last_name' => 'Two', 'reference' => 'APP-2', 'token' => 'second-token', 'status' => 'pending', 'submitted_at' => now()]);
+        $this->put(route('applications.accept', $second), ['classroom_id' => $this->class->id, 'admission_number' => 'MPS-0043', 'charge_joining' => '0'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(0, Invoice::withoutSchoolScope()->where('student_id', Student::withoutSchoolScope()->firstWhere('admission_number', 'MPS-0043')->id)->count());
     }
 
     public function test_a_teacher_whose_child_is_admitted_keeps_one_account(): void

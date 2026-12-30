@@ -7,12 +7,16 @@ use App\Actions\People\CheckLearnerDetails;
 use App\Concerns\PasswordValidationRules;
 use App\Http\Controllers\Admissions\ApplicationController;
 use App\Http\Middleware\SetCurrentSchool;
+use App\Models\AcademicYear;
 use App\Models\Application;
+use App\Models\Invoice;
 use App\Models\School;
 use App\Models\SignInLink;
 use App\Models\User;
 use App\Support\AdmissionForm;
 use App\Support\ApplicationNews;
+use App\Support\CurrentSchool;
+use App\Support\Fees;
 use App\Support\LinkPreview;
 use App\Support\ParentPassword;
 use Illuminate\Http\RedirectResponse;
@@ -104,6 +108,45 @@ class PublicApplicationController extends Controller
     }
 
     /**
+     * The registration fee for the parent: what it will be for the grade
+     * applied for, or once admitted, the bill and what's left on it.
+     *
+     * @return array{name: string, amount: float, balance: float|null}|null
+     */
+    private function joiningFee(Application $application): ?array
+    {
+        if ($application->isExisting()) {
+            return null;
+        }
+
+        if ($application->status === 'accepted' && $application->student_id) {
+            $bill = Invoice::query()
+                ->where('student_id', $application->student_id)
+                ->whereNull('term_id')
+                ->whereNotNull('title')
+                ->where('status', '!=', 'cancelled')
+                ->oldest('id')
+                ->first();
+
+            return $bill ? ['name' => $bill->title, 'amount' => (float) $bill->total_amount, 'balance' => (float) $bill->balance] : null;
+        }
+
+        $year = AcademicYear::query()->orderByDesc('is_current')->orderByDesc('start_date')->first();
+
+        if ($application->status === 'declined' || $year === null || ! $application->grade_level_id) {
+            return null;
+        }
+
+        $lines = Fees::joiningLines($application->grade_level_id, $year->id);
+
+        return $lines === [] ? null : [
+            'name' => count($lines) === 1 ? $lines[0]['description'] : __('Joining fees'),
+            'amount' => round(array_sum(array_column($lines, 'amount')), 2),
+            'balance' => null,
+        ];
+    }
+
+    /**
      * The parent's own page for their application: what's done, what's
      * left, and once sent, what the school decided.
      */
@@ -140,6 +183,7 @@ class PublicApplicationController extends Controller
                 'title' => $s['title'],
                 'done' => $progress[$s['key']],
             ])->values(),
+            'joiningFee' => app(CurrentSchool::class)->runAs($school->id, fn () => $this->joiningFee($application)),
             'answers' => AdmissionForm::answers($application, $school),
             'declaration' => AdmissionForm::settings($school)['declaration'],
             // What to bring, and once the school is waiting for documents,

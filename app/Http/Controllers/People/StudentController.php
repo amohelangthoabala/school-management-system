@@ -10,10 +10,12 @@ use App\Models\AcademicYear;
 use App\Models\Application;
 use App\Models\Classroom;
 use App\Models\Guardian;
+use App\Models\Staff;
 use App\Models\Student;
 use App\Models\StudentEnrollment;
 use App\Support\ClassPlacements;
 use App\Support\Constants;
+use App\Support\Fees;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -83,6 +85,7 @@ class StudentController extends Controller
             'genderOptions' => Constants::selectOptions('gender'),
             'relationshipOptions' => Constants::selectOptions('guardian_relationship'),
             'nextAdmissionNumber' => Student::suggestAdmissionNumber(),
+            'joiningFees' => Fees::joiningSummary(),
             'lastClass' => $classroom ? ['id' => $classroom->id, 'grade_level_id' => $classroom->grade_level_id] : null,
             'added' => $added ? [
                 'application_id' => $added->id,
@@ -113,6 +116,7 @@ class StudentController extends Controller
             'guardians.*.is_primary_contact' => ['boolean'],
             'guardians.*.can_pickup' => ['boolean'],
             'next' => ['boolean'],
+            'charge_joining' => ['boolean'],
         ], [], [
             'guardians.*.name' => 'guardian name',
             'guardians.*.phone' => 'guardian phone',
@@ -120,7 +124,7 @@ class StudentController extends Controller
 
         $student = DB::transaction(function () use ($data, $createGuardian, $request) {
             $student = Student::create([
-                ...Arr::except($data, ['classroom_id', 'guardians', 'photo', 'next']),
+                ...Arr::except($data, ['classroom_id', 'guardians', 'photo', 'next', 'charge_joining']),
                 'admission_date' => $data['admission_date'] ?? now()->toDateString(),
                 'status' => 'active',
             ]);
@@ -148,6 +152,12 @@ class StudentController extends Controller
 
             return $student;
         });
+
+        // Most learners typed in are already at the school; the office ticks
+        // this for a new one.
+        if ($request->boolean('charge_joining') && ! empty($data['classroom_id'])) {
+            Fees::billJoining($student, Classroom::findOrFail($data['classroom_id']), Staff::where('user_id', $request->user()->id)->value('id'));
+        }
 
         if ($request->boolean('next')) {
             return to_route('students.create', [

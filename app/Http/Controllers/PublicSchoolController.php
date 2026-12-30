@@ -6,6 +6,7 @@ use App\Http\Middleware\SetCurrentSchool;
 use App\Models\School;
 use App\Support\Constants;
 use App\Support\CurrentSchool;
+use App\Support\Fees;
 use App\Support\LinkPreview;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -42,6 +43,8 @@ class PublicSchoolController extends Controller
                 'country' => $public ? $school->country : null,
                 'applications_open' => PublicApplicationController::isOpen($school),
                 'window' => $public ? PublicApplicationController::window($school) : null,
+                // So parents know the registration fee before they apply.
+                'joining' => $public ? app(CurrentSchool::class)->runAs($school->id, fn () => Fees::joiningSummary()) : null,
             ],
             'ownerNote' => $this->ownerNote($request, $school),
         ]);

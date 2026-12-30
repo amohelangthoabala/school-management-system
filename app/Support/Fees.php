@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Models\AcademicYear;
+use App\Models\Classroom;
 use App\Models\FeeCategory;
 use App\Models\FeeStructure;
 use App\Models\FeeStructureItem;
@@ -18,6 +20,7 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * School fees as the office works with them.
@@ -106,7 +109,7 @@ class Fees
             ->all();
 
         $lines = $structure->items
-            ->filter(fn ($item) => $item->feeCategory !== null)
+            ->filter(fn ($item) => $item->feeCategory !== null && $item->feeCategory->charged !== 'joining')
             ->filter(fn ($item) => ! $item->feeCategory->is_optional || in_array($item->fee_category_id, $extras, true))
             ->filter(fn ($item) => $item->feeCategory->charged !== 'year' || ! in_array($item->fee_category_id, $billedThisYear, true))
             ->map(fn ($item) => [
@@ -226,6 +229,123 @@ class Fees
             })
             ->filter()
             ->values();
+    }
+
+    /**
+     * The fees a learner pays once, on joining the school (registration,
+     * admission), for their grade.
+     *
+     * @return list<array{fee_category_id: int, fee_structure_item_id: int, description: string, amount: float}>
+     */
+    public static function joiningLines(int $gradeLevelId, int $academicYearId): array
+    {
+        return FeeStructureItem::query()
+            ->whereHas('feeStructure', fn ($q) => $q->where('academic_year_id', $academicYearId)->where('grade_level_id', $gradeLevelId)->whereNull('term_id'))
+            ->whereHas('feeCategory', fn ($q) => $q->where('charged', 'joining')->whereNull('retired_at'))
+            ->with('feeCategory')
+            ->get()
+            ->filter(fn ($item) => (float) $item->amount > 0)
+            ->sortBy(fn ($item) => [$item->feeCategory->sort_order, $item->feeCategory->id])
+            ->map(fn ($item) => [
+                'fee_category_id' => $item->fee_category_id,
+                'fee_structure_item_id' => $item->id,
+                'description' => $item->feeCategory->name,
+                'amount' => round((float) $item->amount, 2),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Bill a new learner the joining fees for their class's grade, and tell
+     * the parent. Nothing happens when the school has no joining fees.
+     */
+    public static function billJoining(Student $student, Classroom $classroom, ?int $staffId = null): ?Invoice
+    {
+        $lines = self::joiningLines($classroom->grade_level_id, $classroom->academic_year_id);
+
+        if ($lines === []) {
+            return null;
+        }
+
+        $school = School::findOrFail($student->school_id);
+        $settings = self::settings($school);
+        $title = count($lines) === 1 ? $lines[0]['description'] : __('Joining fees');
+
+        $invoice = DB::transaction(function () use ($student, $classroom, $staffId, $lines, $settings, $title) {
+            $invoice = Invoice::create([
+                'student_id' => $student->id,
+                'academic_year_id' => $classroom->academic_year_id,
+                'term_id' => null,
+                'invoice_number' => self::nextInvoiceNumber(),
+                'title' => $title,
+                'due_date' => now()->addDays($settings['due_days'])->toDateString(),
+                'status' => 'pending',
+                'issued_by' => $staffId,
+            ]);
+
+            foreach ($lines as $line) {
+                $invoice->items()->create($line);
+            }
+
+            $invoice->recalculate();
+            self::applyCredit($student);
+
+            return $invoice->fresh();
+        });
+
+        self::tell($student, 'fees_billed', [
+            $school->name,
+            $student->first_name,
+            Str::lower($title),
+            self::money((float) $invoice->total_amount),
+            $invoice->due_date->format('j F'),
+            route('children.show', $student->id),
+        ], $invoice);
+
+        return $invoice;
+    }
+
+    /**
+     * The joining fees by grade for parents deciding to apply: one amount
+     * when every grade pays the same.
+     *
+     * @return array{total: float|null, by_grade: list<array{grade: string, amount: float}>, names: list<string>}|null
+     */
+    public static function joiningSummary(): ?array
+    {
+        $year = AcademicYear::query()->orderByDesc('is_current')->orderByDesc('start_date')->first();
+
+        if ($year === null) {
+            return null;
+        }
+
+        $items = FeeStructureItem::query()
+            ->whereHas('feeStructure', fn ($q) => $q->where('academic_year_id', $year->id)->whereNull('term_id'))
+            ->whereHas('feeCategory', fn ($q) => $q->where('charged', 'joining')->whereNull('retired_at'))
+            ->with(['feeCategory', 'feeStructure.gradeLevel'])
+            ->get()
+            ->filter(fn ($item) => (float) $item->amount > 0);
+
+        if ($items->isEmpty()) {
+            return null;
+        }
+
+        $byGrade = $items->groupBy(fn ($item) => $item->feeStructure->grade_level_id)
+            ->map(fn ($group) => [
+                'grade' => $group->first()->feeStructure->gradeLevel?->name ?? '',
+                'sort' => $group->first()->feeStructure->gradeLevel?->sort_order ?? 0,
+                'amount' => round((float) $group->sum('amount'), 2),
+            ])
+            ->sortBy('sort')
+            ->map(fn ($g) => ['grade' => $g['grade'], 'amount' => $g['amount']])
+            ->values();
+
+        return [
+            'total' => $byGrade->pluck('amount')->unique()->count() === 1 ? $byGrade->first()['amount'] : null,
+            'by_grade' => $byGrade->all(),
+            'names' => $items->pluck('feeCategory.name')->unique()->values()->all(),
+        ];
     }
 
     /**

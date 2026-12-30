@@ -1,3 +1,4 @@
+import { money } from '@/lib/money';
 import { Form, Head, Link } from '@inertiajs/react';
 import {
     ArrowDown,
@@ -71,6 +72,11 @@ type Props = {
         whatsapp_self_url: string | null;
     };
     steps: { key: string; title: string; done: boolean }[];
+    joiningFee: {
+        name: string;
+        amount: number;
+        balance: number | null;
+    } | null;
     answers: AnswerSection[];
     declaration: string;
     documents: string[];
@@ -98,6 +104,7 @@ export default function Application({
     school,
     application: a,
     steps,
+    joiningFee,
     answers,
     declaration,
     documents,
@@ -361,6 +368,7 @@ export default function Application({
                         <>
                             {signIn && <SignInCard details={signIn} />}
                             <Decision a={a} schoolName={school.name} />
+                            <JoiningFee fee={joiningFee} status={a.status} />
                             {mineUrl && !account && (
                                 <Button
                                     variant="outline"
@@ -480,6 +488,47 @@ function Decision({
                 )}
             </div>
         </section>
+    );
+}
+
+/** The registration fee: what it will be, or the bill once admitted. */
+function JoiningFee({
+    fee,
+    status,
+}: {
+    fee: Props['joiningFee'];
+    status: Props['application']['status'];
+}) {
+    if (!fee || status === 'draft' || status === 'update') {
+        return null;
+    }
+
+    if (fee.balance === null) {
+        return (
+            <p className="rounded-xl bg-muted/60 px-4 py-3 text-sm">
+                <span className="font-medium">{fee.name}:</span>{' '}
+                {money(fee.amount)}, paid once your child is admitted.
+            </p>
+        );
+    }
+
+    return (
+        <p className="rounded-xl bg-sun-soft/60 px-4 py-3 text-sm">
+            {fee.balance > 0 ? (
+                <>
+                    <span className="font-medium">
+                        {fee.name}: {money(fee.balance)} to pay.
+                    </span>{' '}
+                    Sign in to Leseli to see how to pay and send proof of
+                    payment.
+                </>
+            ) : (
+                <>
+                    <span className="font-medium">{fee.name}: paid.</span> Thank
+                    you.
+                </>
+            )}
+        </p>
     );
 }
 

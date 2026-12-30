@@ -1,3 +1,4 @@
+import { JoiningFeeCheckbox } from '@/components/fees/joining-fee';
 import { Head, Link, router, usePoll } from '@inertiajs/react';
 import { useState } from 'react';
 import {
@@ -803,6 +804,7 @@ export function AcceptDialog({
                                 className="sm:max-w-56"
                             />
                         </Field>
+                        <JoiningFeeCheckbox defaultChecked />
                     </div>
                 )
             }

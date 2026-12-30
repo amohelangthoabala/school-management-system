@@ -1,3 +1,4 @@
+import { JoiningFeeCheckbox } from '@/components/fees/joining-fee';
 import { Form, Head, Link } from '@inertiajs/react';
 import { CheckCircle2, MessageCircle, Plus, X } from 'lucide-react';
 import { useState } from 'react';
@@ -243,6 +244,10 @@ export default function CreateStudent({
                                             defaultClassId={lastClass?.id}
                                         />
                                     )}
+                                    <JoiningFeeCheckbox
+                                        defaultChecked={false}
+                                        hint="Tick for a new learner. Leave it for one already at the school. Needs a class."
+                                    />
                                 </Section>
 
                                 <section className="grid gap-6 rounded-2xl border border-border bg-card p-5 sm:p-6 lg:grid-cols-[14rem_1fr]">

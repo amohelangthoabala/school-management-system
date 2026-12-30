@@ -13,12 +13,14 @@ use App\Models\ApplicationDocument;
 use App\Models\Classroom;
 use App\Models\School;
 use App\Models\SignInLink;
+use App\Models\Staff;
 use App\Models\Student;
 use App\Models\User;
 use App\Support\AdmissionForm;
 use App\Support\ApplicationNews;
 use App\Support\ClassPlacements;
 use App\Support\Constants;
+use App\Support\Fees;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -64,6 +66,7 @@ class ApplicationController extends Controller
             'applications' => $applications->map(fn (Application $a) => $this->present($a, $school, $documents)),
             'documents' => $documents,
             'nextAdmissionNumber' => Student::suggestAdmissionNumber(),
+            'joiningFees' => Fees::joiningSummary(),
             'placements' => ClassPlacements::grades(),
             'acceptsApplications' => $school->accepts_applications,
             'isOpen' => PublicApplicationController::isOpen($school),
@@ -93,6 +96,7 @@ class ApplicationController extends Controller
             'statusLabel' => Constants::label('application_status', $application->status),
             'documents' => $documents,
             'nextAdmissionNumber' => Student::suggestAdmissionNumber(),
+            'joiningFees' => Fees::joiningSummary(),
             'placements' => ClassPlacements::grades(),
             'backUrl' => route('applications.index', ['status' => $application->status]),
         ]);
@@ -148,6 +152,7 @@ class ApplicationController extends Controller
         $data = $request->validate([
             'classroom_id' => ['required', $this->existsInSchool('classrooms')],
             'admission_number' => ['required', 'string', 'max:30', Rule::unique('students')->where('school_id', $this->schoolId())],
+            'charge_joining' => ['boolean'],
         ], [], ['classroom_id' => 'class']);
 
         $school = School::findOrFail($this->schoolId());
@@ -199,6 +204,11 @@ class ApplicationController extends Controller
 
             return $student;
         });
+
+        // The registration fee, unless the office waived it.
+        if ($request->boolean('charge_joining', true)) {
+            Fees::billJoining($student, Classroom::findOrFail($data['classroom_id']), Staff::where('user_id', $request->user()->id)->value('id'));
+        }
 
         $emailed = ApplicationNews::send($application->fresh(), $school, 'accepted');
 
