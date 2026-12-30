@@ -13,6 +13,7 @@ use App\Models\Staff;
 use App\Models\User;
 use App\Notifications\AnnouncementPosted;
 use App\Support\ClassPlacements;
+use App\Support\WhatsApp;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -148,10 +149,14 @@ class AnnouncementController extends Controller
         });
 
         $emailed = $data['email_parents'] ? $this->email($announcement, $user) : 0;
+        $whatsApped = $data['whatsapp_parents'] ? $this->queueWhatsApp($announcement, $user) : 0;
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => $emailed > 0
-            ? trans_choice('Posted. Emailing :count parent.|Posted. Emailing :count parents.', $emailed)
-            : __('Posted. Parents see it when they open Leseli.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => match (true) {
+            $whatsApped > 0 && WhatsApp::canSend() => trans_choice('Posted. Sending it to :count parent on WhatsApp.|Posted. Sending it to :count parents on WhatsApp.', $whatsApped),
+            $whatsApped > 0 => trans_choice('Posted. The WhatsApp message to :count parent goes out when WhatsApp is switched on.|Posted. The WhatsApp messages to :count parents go out when WhatsApp is switched on.', $whatsApped),
+            $emailed > 0 => trans_choice('Posted. Emailing :count parent.|Posted. Emailing :count parents.', $emailed),
+            default => __('Posted. Parents see it when they open Leseli.'),
+        }]);
         Inertia::flash('shareUrl', $this->whatsAppUrl($announcement));
 
         return to_route('announcements.index');
@@ -307,6 +312,7 @@ class AnnouncementController extends Controller
             'classroom_ids.*' => ['integer'],
             'pinned' => ['boolean'],
             'email_parents' => ['boolean'],
+            'whatsapp_parents' => ['boolean'],
             'attachment' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:8192'],
         ], [
             'attachment.mimes' => __('Add a photo or a PDF.'),
@@ -316,6 +322,7 @@ class AnnouncementController extends Controller
         $data['whole_school'] = $isAdmin && $request->boolean('whole_school');
         $data['pinned'] = $isAdmin && $request->boolean('pinned');
         $data['email_parents'] = $request->boolean('email_parents');
+        $data['whatsapp_parents'] = $request->boolean('whatsapp_parents');
         $data['classroom_ids'] = collect($data['classroom_ids'] ?? [])->map(fn ($id) => (int) $id)->unique()->values()->all();
 
         if (! $data['whole_school']) {
@@ -369,6 +376,23 @@ class AnnouncementController extends Controller
         $announcement->forceFill(['emailed_at' => now()])->saveQuietly();
 
         return $parents->count();
+    }
+
+    /**
+     * A WhatsApp message to every parent it's for who takes the school's
+     * messages (in the outbox until WhatsApp is switched on).
+     */
+    private function queueWhatsApp(Announcement $announcement, User $author): int
+    {
+        $school = School::findOrFail($announcement->school_id);
+        $link = route('announcements.index');
+
+        return User::query()
+            ->whereIn('id', $announcement->parentUserIds(emailable: true))
+            ->whereKeyNot($author->id)
+            ->get()
+            ->filter(fn (User $parent) => WhatsApp::queue($parent, 'announcement', [$school->name, $announcement->title, $link], $school->id, $announcement) !== null)
+            ->count();
     }
 
     /**

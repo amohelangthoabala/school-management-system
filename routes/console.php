@@ -1,9 +1,11 @@
 <?php
 
+use App\Models\NotificationMessage;
 use App\Models\School;
 use App\Models\SignInLink;
 use App\Models\User;
 use App\Support\PhoneNumber;
+use App\Support\WhatsApp;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -159,3 +161,75 @@ Schedule::command('leseli:prune-applicants')->dailyAt('02:30');
 // No queue worker runs on the server: the scheduler sends what's waiting
 // (announcement emails) every minute.
 Schedule::command('queue:work --stop-when-empty --max-time=50 --tries=3')->everyMinute()->withoutOverlapping();
+
+/*
+ * The WhatsApp outbox. Every message to a parent waits here until WhatsApp
+ * is switched on (config/whatsapp.php says how).
+ *
+ *   php artisan leseli:whatsapp            what is waiting, sent, failed
+ *   php artisan leseli:whatsapp templates  the texts to create in Meta
+ *   php artisan leseli:whatsapp send       send everything waiting
+ *   php artisan leseli:whatsapp retry      send the failed ones again
+ */
+Artisan::command('leseli:whatsapp {action=status}', function (string $action) {
+    $outbox = fn () => NotificationMessage::withoutSchoolScope()->where('channel', 'whatsapp');
+
+    if ($action === 'templates') {
+        foreach (config('whatsapp.templates') as $template) {
+            $this->line("<info>{$template['name']}</info> (Utility, English)");
+            $this->line($template['text']);
+            $this->newLine();
+        }
+
+        return 0;
+    }
+
+    if ($action === 'status') {
+        $counts = $outbox()->selectRaw('status, count(*) as n')->groupBy('status')->pluck('n', 'status');
+        $this->table(['Waiting', 'Sent', 'Failed'], [[(int) ($counts['queued'] ?? 0), (int) ($counts['sent'] ?? 0), (int) ($counts['failed'] ?? 0)]]);
+        $this->line(WhatsApp::canSend()
+            ? 'Sending is on: the scheduler sends new messages every minute.'
+            : 'Sending is off. Set WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID and WHATSAPP_SEND=true in .env, then run: php artisan leseli:whatsapp send');
+
+        $outbox()->where('status', 'failed')->latest('failed_at')->limit(5)->get()
+            ->each(fn ($m) => $this->warn("#{$m->id} {$m->template}: {$m->error}"));
+
+        return 0;
+    }
+
+    if (! in_array($action, ['send', 'retry'], true)) {
+        $this->error('Use: status, templates, send or retry.');
+
+        return 1;
+    }
+
+    if (! WhatsApp::canSend()) {
+        $this->error('Sending is off. Set WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID and WHATSAPP_SEND=true in .env (then php artisan config:cache).');
+
+        return 1;
+    }
+
+    if ($action === 'retry') {
+        $this->info($outbox()->where('status', 'failed')->update(['status' => 'queued', 'error' => null, 'failed_at' => null]).' failed messages back in the outbox.');
+    }
+
+    $total = ['sent' => 0, 'failed' => 0];
+
+    do {
+        $batch = WhatsApp::sendQueued();
+        $total['sent'] += $batch['sent'];
+        $total['failed'] += $batch['failed'];
+        $this->line("Sent {$total['sent']}, failed {$total['failed']}…");
+    } while ($batch['sent'] + $batch['failed'] > 0 && $outbox()->where('status', 'queued')->exists());
+
+    $this->info("Done: {$total['sent']} sent, {$total['failed']} failed.");
+
+    return $total['failed'] > 0 ? 1 : 0;
+})->purpose('See, and send, the WhatsApp messages waiting for parents');
+
+// Once WhatsApp is switched on, new messages go out within a minute.
+Schedule::call(fn () => WhatsApp::sendQueued(100))
+    ->name('whatsapp-outbox')
+    ->everyMinute()
+    ->withoutOverlapping()
+    ->when(fn () => WhatsApp::canSend());

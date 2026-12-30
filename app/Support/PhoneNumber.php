@@ -52,4 +52,20 @@ class PhoneNumber
     {
         return (bool) preg_match('/^\+?[\d\s\-()]{6,}$/', trim($input));
     }
+
+    /**
+     * As people write it at home: "+26658123456" becomes "5812 3456".
+     */
+    public static function display(?string $phone): string
+    {
+        $cc = '+'.config('constants.default_country_code');
+
+        if ($phone !== null && str_starts_with($phone, $cc) && strlen($phone) === strlen($cc) + 8) {
+            $local = substr($phone, strlen($cc));
+
+            return substr($local, 0, 4).' '.substr($local, 4);
+        }
+
+        return (string) $phone;
+    }
 }

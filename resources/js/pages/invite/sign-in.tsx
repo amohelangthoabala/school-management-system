@@ -1,8 +1,6 @@
 import { Form, Head, Link } from '@inertiajs/react';
 import { KeyRound, Phone } from 'lucide-react';
-import Field from '@/components/field';
 import { EaselScene } from '@/components/illustrations';
-import PasswordInput from '@/components/password-input';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { store } from '@/routes/sign-in-links';
@@ -28,7 +26,7 @@ type Props = {
 
 /**
  * The page a parent opens from the link their school sent on WhatsApp:
- * they choose a password and are signed straight in.
+ * Leseli makes their password and signs them straight in.
  */
 export default function SignInLinkPage({ status, school, person }: Props) {
     return (
@@ -77,7 +75,7 @@ export default function SignInLinkPage({ status, school, person }: Props) {
                                 </p>
                                 {school && (
                                     <p className="mt-6 text-sm">
-                                        Already chose a password?{' '}
+                                        Already have a password?{' '}
                                         <Link
                                             href={schoolLogin(school.slug)}
                                             className="font-medium text-primary underline-offset-4 hover:underline"
@@ -94,52 +92,28 @@ export default function SignInLinkPage({ status, school, person }: Props) {
                                 </h1>
                                 <p className="mt-2 text-muted-foreground">
                                     {person.returning
-                                        ? 'Choose a new password for your account.'
-                                        : `Choose a password to see your child’s reports and messages from ${school?.name ?? 'the school'}.`}
+                                        ? 'Get a new password for your account.'
+                                        : `See your child’s reports and messages from ${school?.name ?? 'the school'}.`}
                                 </p>
 
                                 <Form
                                     {...store.form(person.token)}
-                                    resetOnError
-                                    className="mt-6 grid gap-5 rounded-2xl border border-border bg-card p-5"
+                                    className="mt-6 grid gap-4 rounded-2xl border border-border bg-card p-5"
                                 >
-                                    {({ processing, errors }) => (
+                                    {({ processing }) => (
                                         <>
-                                            <Field
-                                                label="Choose a password"
-                                                htmlFor="password"
-                                                error={errors.password}
-                                                hint="At least 8 characters, with letters and numbers."
-                                            >
-                                                <PasswordInput
-                                                    id="password"
-                                                    name="password"
-                                                    required
-                                                    autoFocus
-                                                    autoComplete="new-password"
-                                                />
-                                            </Field>
-                                            <Field
-                                                label="Type it again"
-                                                htmlFor="password_confirmation"
-                                                error={
-                                                    errors.password_confirmation
-                                                }
-                                            >
-                                                <PasswordInput
-                                                    id="password_confirmation"
-                                                    name="password_confirmation"
-                                                    required
-                                                    autoComplete="new-password"
-                                                />
-                                            </Field>
+                                            <p className="text-sm text-muted-foreground">
+                                                Leseli makes you a password and
+                                                signs you in. You’ll see it on
+                                                the next screen: keep it.
+                                            </p>
                                             <Button
                                                 type="submit"
                                                 size="lg"
                                                 disabled={processing}
                                             >
                                                 {processing && <Spinner />}
-                                                Save and sign in
+                                                Get my password and sign in
                                             </Button>
                                         </>
                                     )}
@@ -163,7 +137,7 @@ export default function SignInLinkPage({ status, school, person }: Props) {
                                         </span>
                                     </p>
                                     <p className="text-muted-foreground">
-                                        and the password you choose here.
+                                        and the password Leseli gives you.
                                     </p>
                                 </div>
                             </>

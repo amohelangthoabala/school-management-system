@@ -326,6 +326,14 @@ export default function AnnouncementForm({
                                     )}
                                     {!a && (
                                         <CheckboxField
+                                            name="whatsapp_parents"
+                                            label="Send it to the parents on WhatsApp"
+                                            description="Each message is paid for, so keep this for news every parent needs."
+                                            defaultChecked
+                                        />
+                                    )}
+                                    {!a && (
+                                        <CheckboxField
                                             name="email_parents"
                                             label="Also email the parents who gave an email address"
                                             defaultChecked

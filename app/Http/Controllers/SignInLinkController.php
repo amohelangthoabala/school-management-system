@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers;
 
-use App\Concerns\PasswordValidationRules;
 use App\Http\Middleware\SetCurrentSchool;
 use App\Models\School;
 use App\Models\SignInLink;
+use App\Support\ParentPassword;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -18,8 +18,6 @@ use Inertia\Response;
  */
 class SignInLinkController extends Controller
 {
-    use PasswordValidationRules;
-
     public function show(string $token): Response
     {
         $link = SignInLink::findByToken($token);
@@ -53,12 +51,12 @@ class SignInLinkController extends Controller
         $link = SignInLink::findByToken($token);
         abort_if($link === null || ! $link->isUsable(), 410, 'This link has expired. Ask the school for a new one.');
 
-        $data = $request->validate(['password' => $this->passwordRules()]);
         $user = $link->user;
+        $password = ParentPassword::make();
 
         // The link reached them on this number, so the number is theirs.
         $user->forceFill([
-            'password' => $data['password'],
+            'password' => $password,
             'phone_verified_at' => $user->phone_verified_at ?? now(),
         ])->save();
         $link->update(['used_at' => now()]);
@@ -71,7 +69,8 @@ class SignInLinkController extends Controller
         $request->session()->regenerate();
         $request->session()->put(SetCurrentSchool::SESSION_KEY, $link->school_id);
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('You’re signed in. Next time, use your phone number and this password.')]);
+        // Leseli makes the password; they see it once and keep it.
+        Inertia::flash('signIn', ParentPassword::card($user, $password));
 
         return redirect()->route('dashboard');
     }

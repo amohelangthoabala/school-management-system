@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToSchool;
 use App\Support\AdmissionForm;
+use App\Support\WhatsApp;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -74,7 +75,7 @@ class Application extends Model
      */
     public static function forExistingLearner(Student $student, ?Classroom $classroom, Guardian $guardian, ?string $relationship): self
     {
-        return static::create([
+        $application = static::create([
             'school_id' => $student->school_id,
             'reference' => static::newReference(),
             'token' => Str::random(40),
@@ -92,6 +93,17 @@ class Application extends Model
             'details' => ['_parent_user_id' => $guardian->user_id],
             'decided_at' => now(),
         ]);
+
+        // The parent's link, on WhatsApp once sending is switched on.
+        $school = School::withoutGlobalScopes()->find($student->school_id);
+        WhatsApp::queue($guardian->user, 'check_details', [
+            strtok(trim($guardian->user->name), ' ') ?: $guardian->user->name,
+            $school->name,
+            $student->first_name,
+            route('schools.apply.show', [$school, $application->token]),
+        ], $school->id, $application);
+
+        return $application;
     }
 
     /**

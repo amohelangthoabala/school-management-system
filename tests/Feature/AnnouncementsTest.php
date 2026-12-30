@@ -9,6 +9,7 @@ use App\Models\AcademicYear;
 use App\Models\Announcement;
 use App\Models\Classroom;
 use App\Models\GradeLevel;
+use App\Models\NotificationMessage;
 use App\Models\School;
 use App\Models\Staff;
 use App\Models\Student;
@@ -91,6 +92,7 @@ class AnnouncementsTest extends TestCase
             'whole_school' => '1',
             'pinned' => '1',
             'email_parents' => '1',
+            'whatsapp_parents' => '1',
             'attachment' => UploadedFile::fake()->create('calendar.pdf', 200, 'application/pdf'),
         ])->assertRedirect(route('announcements.index'))
             ->assertSessionHas('inertia.flash_data.shareUrl', fn ($url) => str_starts_with($url, 'https://wa.me/?text='));
@@ -103,6 +105,12 @@ class AnnouncementsTest extends TestCase
         Notification::assertSentTo($this->mother, AnnouncementPosted::class);
         Notification::assertNotSentTo($this->father, AnnouncementPosted::class);
         $this->assertNotNull($announcement->fresh()->emailed_at);
+
+        // Both parents get it on WhatsApp once sending is on.
+        $this->assertEqualsCanonicalizing(
+            [$this->mother->id, $this->father->id],
+            NotificationMessage::withoutSchoolScope()->where('template', 'announcement')->pluck('user_id')->all(),
+        );
 
         $this->get(route('announcements.index'))->assertInertia(fn (Assert $page) => $page
             ->component('announcements/index')

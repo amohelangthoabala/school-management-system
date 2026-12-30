@@ -19,7 +19,8 @@ class NotificationMessage extends Model
     protected function casts(): array
     {
         return [
-            'payload' => 'array',
+            // Some messages carry a parent's password.
+            'payload' => 'encrypted:array',
             'sent_at' => 'datetime',
             'delivered_at' => 'datetime',
             'read_at' => 'datetime',

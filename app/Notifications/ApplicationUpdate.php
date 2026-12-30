@@ -52,7 +52,7 @@ class ApplicationUpdate extends Notification
             'received' => $mail
                 ->subject(__(':school has your application for :child', $words))
                 ->line(__(':school has your application for :child (reference :ref). They will let you know what they decide.', $words))
-                ->line(__('Sign in to Leseli with your phone number and password to follow it, or to add documents.'))
+                ->line(__('Sign in to Leseli with your phone number and the password you got when you sent it, to follow it or add documents.'))
                 ->action(__('See the application'), $url),
             'accepted' => $mail
                 ->subject(__(':child is admitted to :school', $words))

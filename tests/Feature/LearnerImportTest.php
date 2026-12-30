@@ -7,6 +7,7 @@ use App\Models\AcademicYear;
 use App\Models\Application;
 use App\Models\Classroom;
 use App\Models\GradeLevel;
+use App\Models\NotificationMessage;
 use App\Models\School;
 use App\Models\Student;
 use App\Models\User;
@@ -188,13 +189,14 @@ class LearnerImportTest extends TestCase
         $this->assertEqualsCanonicalizing(['Mpho Mokoena', 'Thabo Mokoena'], $guardians->pluck('user.name')->all());
         $this->assertSame('Chief Lerotholi', $guardians->firstWhere('user.name', 'Mpho Mokoena')->details['chief']);
 
-        // Then the parent chooses a password from the same link.
+        // Then Leseli makes the parent's password from the same link.
         $this->get($link)->assertInertia(fn (Assert $page) => $page
             ->where('application.status', 'checked')
             ->where('account.state', 'choose_password'));
 
-        $this->post(route('schools.apply.password', [$this->school, $record->token]), ['password' => 'a-new-Password-123', 'password_confirmation' => 'a-new-Password-123'])
-            ->assertRedirect(route('children.show', $neo));
+        $this->post(route('schools.apply.password', [$this->school, $record->token]))
+            ->assertRedirect($link)
+            ->assertSessionHas('inertia.flash_data.signIn.password');
         $this->assertAuthenticatedAs(User::where('phone', '+26658123456')->sole());
     }
 
@@ -219,6 +221,7 @@ class LearnerImportTest extends TestCase
         $columns = LearnerSheet::columns(['learner name', 'class', 'adm no', 'mother', 'cell number', 'dob']);
         $this->assertEquals(['first_name' => 0, 'class' => 1, 'admission_number' => 2, 'parent_name' => 3, 'parent_phone' => 4, 'date_of_birth' => 5], $columns);
     }
+
     public function test_learners_from_the_paper_register_are_added_one_by_one_with_their_parents_link(): void
     {
         $add = fn (string $first, string $last) => $this->actingAs($this->admin)->post(route('students.store'), [
@@ -233,6 +236,12 @@ class LearnerImportTest extends TestCase
         $add('Neo', 'Mokoena')->assertRedirect(route('students.create', ['added' => Student::withoutSchoolScope()->first()->id, 'class' => $this->class->id]));
 
         $neo = Student::withoutSchoolScope()->where('first_name', 'Neo')->first();
+
+        // The parent's link waits in the WhatsApp outbox.
+        $message = NotificationMessage::withoutSchoolScope()->where('template', 'check_details')->sole();
+        $this->assertSame('26658123456', $message->payload['to']);
+        $this->assertStringContainsString(route('schools.apply.show', [$this->school, Application::withoutSchoolScope()->sole()->token]), $message->payload['text']);
+
         $this->get(route('students.create', ['added' => $neo->id, 'class' => $this->class->id]))
             ->assertInertia(fn (Assert $page) => $page
                 ->where('lastClass.id', $this->class->id)

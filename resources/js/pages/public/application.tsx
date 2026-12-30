@@ -20,6 +20,7 @@ import InputError from '@/components/input-error';
 import PasswordInput from '@/components/password-input';
 import PublicSchoolHeader from '@/components/public-school-header';
 import type { PublicBrand } from '@/components/public-school-header';
+import SignInCard, { useSignInFlash } from '@/components/parents/sign-in-card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
@@ -108,6 +109,7 @@ export default function Application({
     account,
 }: Props) {
     const [copied, copy] = useClipboard();
+    const signIn = useSignInFlash();
     const args = [school.slug, a.token] as const;
     const next = steps.find((s) => !s.done);
     const done = steps.filter((s) => s.done).length;
@@ -357,6 +359,7 @@ export default function Application({
                         </>
                     ) : (
                         <>
+                            {signIn && <SignInCard details={signIn} />}
                             <Decision a={a} schoolName={school.name} />
                             {mineUrl && !account && (
                                 <Button
@@ -527,47 +530,22 @@ function Account({
     return (
         <Form
             {...action}
-            resetOnError
-            className="grid gap-4 rounded-2xl border-2 border-primary/30 bg-card p-5"
+            className="grid gap-3 rounded-2xl border-2 border-primary/30 bg-card p-5"
         >
-            {({ processing, errors }) => (
+            {({ processing }) => (
                 <>
                     <div>
                         <p className="font-display text-lg font-semibold">
-                            Choose a password to see {child}’s reports
+                            See {child}’s reports and school news
                         </p>
                         <p className="mt-1 text-sm text-muted-foreground">
-                            You’ll stay signed in on this phone. On another
-                            phone or computer, sign in with your phone number
+                            Leseli makes you a password and signs you in on this
+                            phone. On another phone, sign in with your phone
+                            number
                             {account.phone ? ` (${account.phone})` : ''} and
-                            this password.
+                            that password.
                         </p>
                     </div>
-                    <Field
-                        label="Choose a password"
-                        htmlFor="password"
-                        error={errors.password}
-                        hint="At least 8 characters, with letters and numbers."
-                    >
-                        <PasswordInput
-                            id="password"
-                            name="password"
-                            required
-                            autoComplete="new-password"
-                        />
-                    </Field>
-                    <Field
-                        label="Type it again"
-                        htmlFor="password_confirmation"
-                        error={errors.password_confirmation}
-                    >
-                        <PasswordInput
-                            id="password_confirmation"
-                            name="password_confirmation"
-                            required
-                            autoComplete="new-password"
-                        />
-                    </Field>
                     <Button
                         type="submit"
                         size="lg"
@@ -575,7 +553,7 @@ function Account({
                         className="justify-self-start"
                     >
                         {processing && <Spinner />}
-                        Save and sign in
+                        Get my password
                     </Button>
                 </>
             )}
@@ -786,42 +764,11 @@ function SenderFields({
     }
 
     return (
-        <div className="grid gap-3 rounded-xl bg-muted/60 p-4">
-            <div>
-                <p className="font-medium">Choose a password</p>
-                <p className="text-sm text-muted-foreground">
-                    To follow this application, add documents later and, once
-                    your child is admitted, see their reports. You sign in with
-                    your phone number
-                    {sender.phone ? ` (${sender.phone})` : ''} and this
-                    password.
-                </p>
-            </div>
-            <Field
-                label="Password"
-                htmlFor="password"
-                error={errors.password}
-                hint="At least 8 characters, with letters and numbers."
-            >
-                <PasswordInput
-                    id="password"
-                    name="password"
-                    required
-                    autoComplete="new-password"
-                />
-            </Field>
-            <Field
-                label="Type it again"
-                htmlFor="password_confirmation"
-                error={errors.password_confirmation}
-            >
-                <PasswordInput
-                    id="password_confirmation"
-                    name="password_confirmation"
-                    required
-                    autoComplete="new-password"
-                />
-            </Field>
-        </div>
+        <p className="rounded-xl bg-muted/60 px-4 py-3 text-sm">
+            When you send it, Leseli makes you a password. You sign in with your
+            phone number{sender.phone ? ` (${sender.phone})` : ''} and that
+            password to follow the application, add documents and, once your
+            child is admitted, see their reports.
+        </p>
     );
 }

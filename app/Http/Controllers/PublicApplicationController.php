@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Support\AdmissionForm;
 use App\Support\ApplicationNews;
 use App\Support\LinkPreview;
+use App\Support\ParentPassword;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -204,8 +205,8 @@ class PublicApplicationController extends Controller
     }
 
     /**
-     * The parent chooses their password from the application link and stays
-     * signed in on this phone.
+     * Leseli makes the admitted parent's password from the application link;
+     * they stay signed in on this phone and see it once.
      */
     public function choosePassword(Request $request, School $school, string $token): RedirectResponse
     {
@@ -213,9 +214,7 @@ class PublicApplicationController extends Controller
         $parent = $this->admittedParent($application);
         abort_if($parent === null || ! $this->canChoosePassword($application, $parent), 403);
 
-        $data = $request->validate(['password' => $this->passwordRules()]);
-
-        $parent->forceFill(['password' => $data['password']])->save();
+        $password = ParentPassword::issue($parent);
 
         if (Auth::check()) {
             Auth::logout();
@@ -225,9 +224,9 @@ class PublicApplicationController extends Controller
         $request->session()->regenerate();
         $request->session()->put(SetCurrentSchool::SESSION_KEY, $school->id);
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('You’re signed in. Next time, use your phone number and this password.')]);
+        Inertia::flash('signIn', ParentPassword::card($parent, $password));
 
-        return redirect()->route('children.show', $application->student_id);
+        return to_route('schools.apply.show', [$school, $token]);
     }
 
     public function editStep(School $school, string $token, string $step): Response|RedirectResponse
@@ -354,7 +353,6 @@ class PublicApplicationController extends Controller
             'agree' => ['accepted'],
             'declaration_name' => ['required', 'string', 'max:150'],
             ...match ($sender) {
-                'new' => ['password' => $this->passwordRules()],
                 'existing' => ['password' => ['required', 'string']],
                 default => [],
             },
@@ -362,8 +360,16 @@ class PublicApplicationController extends Controller
             'agree.accepted' => __('Tick the box to confirm the declaration.'),
         ], ['declaration_name' => 'your name']);
 
+        // Leseli makes a new parent's password: shown once on the next
+        // screen, and sent to them on WhatsApp.
+        $newPassword = $sender === 'new' ? ParentPassword::make() : null;
+
         if ($sender !== null) {
-            $account->attach($application, $data['password'] ?? null);
+            $parent = $account->attach($application, $newPassword ?? $data['password'] ?? null);
+
+            if ($newPassword !== null) {
+                Inertia::flash('signIn', ParentPassword::card($parent, $newPassword));
+            }
         }
 
         $application->message = $data['message'] ?? null;
@@ -389,9 +395,9 @@ class PublicApplicationController extends Controller
 
         $application->status = 'pending';
         $application->save();
-        ApplicationNews::send($application, $school, 'received');
+        ApplicationNews::send($application, $school, 'received', password: $newPassword);
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Application sent to :school. You can sign in any time with your phone number to follow it.', ['school' => $school->name])]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Application sent to :school.', ['school' => $school->name])]);
 
         return to_route('schools.apply.show', [$school, $token]);
     }

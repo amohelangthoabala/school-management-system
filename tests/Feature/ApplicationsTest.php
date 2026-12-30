@@ -7,6 +7,7 @@ use App\Models\AcademicYear;
 use App\Models\Application;
 use App\Models\Classroom;
 use App\Models\GradeLevel;
+use App\Models\NotificationMessage;
 use App\Models\School;
 use App\Models\SignInLink;
 use App\Models\Student;
@@ -15,6 +16,7 @@ use App\Notifications\ApplicationUpdate;
 use App\Support\AdmissionForm;
 use App\Support\CurrentSchool;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\CreatesSchools;
@@ -538,26 +540,27 @@ class ApplicationsTest extends TestCase
         $this->get(route('schools.apply.show', [$this->school, $application->token]))
             ->assertInertia(fn (Assert $page) => $page->where('application.status', 'accepted'));
 
-        // They open the sign-in link, choose a password and are signed in.
+        // They open the sign-in link; Leseli makes their password and signs them in.
         $this->get(route('sign-in-links.show', $m[1]))
             ->assertInertia(fn (Assert $page) => $page
                 ->component('invite/sign-in')
                 ->where('status', 'ready')
                 ->where('person.first_name', 'Mpho')
                 ->where('person.phone', '+26658123456'));
-        $this->post(route('sign-in-links.store', $m[1]), ['password' => 'Lesotho2027', 'password_confirmation' => 'nope'])
-            ->assertSessionHasErrors('password');
-        $this->post(route('sign-in-links.store', $m[1]), ['password' => 'Lesotho2027', 'password_confirmation' => 'Lesotho2027'])
-            ->assertRedirect(route('dashboard'));
+        $this->post(route('sign-in-links.store', $m[1]))
+            ->assertRedirect(route('dashboard'))
+            ->assertSessionHas('inertia.flash_data.signIn.phone', '5812 3456');
+        $password = session('inertia.flash_data.signIn.password');
+        $this->assertMatchesRegularExpression('/^[A-Z][a-z]+-\d{4}$/', $password);
         $this->assertAuthenticatedAs($mother);
         $this->assertSame($this->school->id, session('current_school_id'));
         $this->assertNotNull($mother->fresh()->phone_verified_at);
 
         // The link works once; afterwards they sign in with their number.
         auth()->logout();
-        $this->post(route('sign-in-links.store', $m[1]), ['password' => 'Other2027', 'password_confirmation' => 'Other2027'])->assertStatus(410);
+        $this->post(route('sign-in-links.store', $m[1]))->assertStatus(410);
         $this->get(route('sign-in-links.show', $m[1]))->assertInertia(fn (Assert $page) => $page->where('status', 'expired'));
-        $this->post(route('login.store'), ['login' => '5812 3456', 'password' => 'Lesotho2027']);
+        $this->post(route('login.store'), ['login' => '5812 3456', 'password' => $password]);
         $this->assertAuthenticatedAs($mother);
         auth()->logout();
 
@@ -568,7 +571,7 @@ class ApplicationsTest extends TestCase
         $this->assertStringNotContainsString('/welcome/', $location);
     }
 
-    public function test_the_parent_chooses_a_password_when_sending_and_follows_the_application(): void
+    public function test_leseli_makes_the_parents_password_when_they_send_and_they_follow_the_application(): void
     {
         Notification::fake();
         $this->publish();
@@ -585,11 +588,13 @@ class ApplicationsTest extends TestCase
             ->where('sender.state', 'new')
             ->where('sender.phone', '+26658123456'));
 
-        // Sending needs a password, typed twice.
+        // Nothing to choose: Leseli makes the password and shows it once.
         $this->post(route('schools.apply.submit', [$this->school, $application->token]), ['agree' => '1', 'declaration_name' => 'Mpho Mokoena'])
-            ->assertSessionHasErrors('password');
-        $this->post(route('schools.apply.submit', [$this->school, $application->token]), ['agree' => '1', 'declaration_name' => 'Mpho Mokoena', ...self::PASSWORD])
-            ->assertSessionHasNoErrors();
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('inertia.flash_data.signIn.phone', '5812 3456')
+            ->assertSessionHas('inertia.flash_data.signIn.whatsapp_url', fn ($url) => str_starts_with($url, 'https://wa.me/26658123456?text='));
+        $password = session('inertia.flash_data.signIn.password');
+        $this->assertMatchesRegularExpression('/^[A-Z][a-z]+-\d{4}$/', $password);
 
         // A new account, signed in, at no school yet.
         $parent = User::firstWhere('phone', '+26658123456');
@@ -597,6 +602,12 @@ class ApplicationsTest extends TestCase
         $this->assertSame($parent->id, $application->fresh()->user_id);
         $this->assertSame([], $parent->activeSchoolIds());
         Notification::assertSentOnDemand(ApplicationUpdate::class, fn ($n, $channels, $notifiable) => $n->kind === 'received' && $notifiable->routes['mail'] === 'mpho@example.com');
+
+        // The WhatsApp message, with the password, waits in the outbox.
+        $message = NotificationMessage::withoutSchoolScope()->where('template', 'application_received')->sole();
+        $this->assertSame(['queued', $parent->id, '26658123456'], [$message->status, $message->user_id, $message->payload['to']]);
+        $this->assertStringContainsString("password {$password}", $message->payload['text']);
+        $this->assertStringNotContainsString($password, (string) DB::table('notification_messages')->value('payload'));
 
         // Signing in later lands on their applications.
         $this->get(route('dashboard'))->assertRedirect(route('applicant.home'));
@@ -615,6 +626,7 @@ class ApplicationsTest extends TestCase
             ->put(route('applications.accept', $application), ['classroom_id' => $this->class->id, 'admission_number' => 'MPS-0042'])
             ->assertSessionHasNoErrors();
         Notification::assertSentOnDemand(ApplicationUpdate::class, fn ($n) => $n->kind === 'accepted');
+        $this->assertTrue(NotificationMessage::withoutSchoolScope()->where('template', 'admitted')->where('user_id', $parent->id)->exists());
         auth()->logout();
 
         $student = Student::withoutGlobalScopes()->firstWhere('admission_number', 'MPS-0042');
@@ -624,7 +636,7 @@ class ApplicationsTest extends TestCase
 
         // No second password to choose: they sign in with the one they have.
         $this->get($show)->assertInertia(fn (Assert $page) => $page->where('account.state', 'sign_in'));
-        $this->post(route('login.store'), ['login' => 'mphom', 'password' => self::PASSWORD['password']]);
+        $this->post(route('login.store'), ['login' => 'mphom', 'password' => $password]);
         $this->assertAuthenticatedAs($parent);
         $this->get($show)->assertInertia(fn (Assert $page) => $page
             ->where('account.state', 'signed_in')
