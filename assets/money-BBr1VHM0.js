@@ -1,0 +1,1 @@
+var e=e=>`M`+e.toLocaleString(`en-GB`,{minimumFractionDigits:2,maximumFractionDigits:2});export{e as t};

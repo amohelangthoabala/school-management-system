@@ -1,0 +1,1 @@
+var e=e=>`leseli:applications:${e}`;function t(t){try{let n=JSON.parse(localStorage.getItem(e(t))??`[]`);return Array.isArray(n)?n:[]}catch{return[]}}function n(n,r){try{let i=t(n).filter(e=>e.token!==r.token);localStorage.setItem(e(n),JSON.stringify([r,...i].slice(0,10)))}catch{}}export{t as n,n as t};
