@@ -14,6 +14,8 @@ use App\Models\Student;
 use App\Models\StudentEnrollment;
 use App\Models\Term;
 use App\Models\User;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -34,10 +36,17 @@ class Fees
         'ecocash' => null,
         'bank' => null,
         'due_days' => 14,
+        // Paying in parts: 'none' (all by the due date), 'deposit' (a
+        // deposit soon, the rest by the due date) or 'monthly' (a part each
+        // month up to the due date).
+        'plan' => 'none',
+        'deposit_type' => 'percent', // percent | amount
+        'deposit' => 50,
+        'deposit_days' => 7,
     ];
 
     /**
-     * @return array{mpesa: string|null, ecocash: string|null, bank: string|null, due_days: int}
+     * @return array{mpesa: string|null, ecocash: string|null, bank: string|null, due_days: int, plan: string, deposit_type: string, deposit: float|int, deposit_days: int}
      */
     public static function settings(School $school): array
     {
@@ -209,6 +218,7 @@ class Fees
                     }
 
                     $invoice->recalculate();
+                    $invoice->update(['instalments' => self::schedule((float) $invoice->total_amount, now(), CarbonImmutable::parse($dueDate), self::settings(School::findOrFail($invoice->school_id))) ?: null]);
                     self::applyCredit($e->student);
 
                     return $invoice->fresh();
@@ -216,6 +226,102 @@ class Fees
             })
             ->filter()
             ->values();
+    }
+
+    /**
+     * The parts a bill is paid in, from the school's plan.
+     *
+     * @return list<array{due_date: string, amount: float}>
+     */
+    public static function schedule(float $total, CarbonInterface $billed, CarbonInterface $due, array $settings): array
+    {
+        $billed = CarbonImmutable::parse($billed)->startOfDay();
+        $due = CarbonImmutable::parse($due)->startOfDay();
+
+        if ($total <= 0 || $due->lessThanOrEqualTo($billed)) {
+            return [];
+        }
+
+        if ($settings['plan'] === 'deposit') {
+            $deposit = $settings['deposit_type'] === 'amount'
+                ? min((float) $settings['deposit'], $total)
+                : round($total * min((float) $settings['deposit'], 100) / 100, 2);
+            $depositDate = $billed->addDays((int) $settings['deposit_days'])->min($due);
+
+            if ($deposit <= 0 || $deposit >= $total || $depositDate->equalTo($due)) {
+                return [];
+            }
+
+            return [
+                ['due_date' => $depositDate->toDateString(), 'amount' => $deposit],
+                ['due_date' => $due->toDateString(), 'amount' => round($total - $deposit, 2)],
+            ];
+        }
+
+        if ($settings['plan'] === 'monthly') {
+            // One part a month, the last on the due date.
+            $parts = max(1, (int) ceil($billed->diffInMonths($due, true)));
+
+            if ($parts === 1) {
+                return [];
+            }
+
+            $each = floor($total / $parts * 100) / 100;
+
+            return collect(range(1, $parts))->map(fn ($n) => [
+                'due_date' => $due->subMonthsNoOverflow($parts - $n)->toDateString(),
+                // The last part takes the cents left over.
+                'amount' => $n === $parts ? round($total - $each * ($parts - 1), 2) : $each,
+            ])->all();
+        }
+
+        return [];
+    }
+
+    /**
+     * The parts of a bill with what's paid on each (payments fill them in
+     * order), or the whole bill as one part.
+     *
+     * @return list<array{due_date: string|null, amount: float, paid: float, late: bool}>
+     */
+    public static function parts(Invoice $invoice): array
+    {
+        $parts = $invoice->instalments ?: [['due_date' => $invoice->due_date?->toDateString(), 'amount' => (float) $invoice->total_amount]];
+        $paid = (float) $invoice->amount_paid;
+        $today = now()->toDateString();
+
+        return array_map(function ($part) use (&$paid, $today) {
+            $covered = min($paid, (float) $part['amount']);
+            $paid = round($paid - $covered, 2);
+
+            return [
+                'due_date' => $part['due_date'],
+                'amount' => (float) $part['amount'],
+                'paid' => round($covered, 2),
+                'late' => $covered < (float) $part['amount'] && $part['due_date'] !== null && $part['due_date'] < $today,
+            ];
+        }, $parts);
+    }
+
+    /**
+     * What should be paid by now: the parts whose date has passed, less
+     * what's paid.
+     */
+    public static function dueNow(Invoice $invoice): float
+    {
+        return round(collect(self::parts($invoice))->where('late', true)->sum(fn ($p) => $p['amount'] - $p['paid']), 2);
+    }
+
+    /**
+     * The next part still to pay: how much and by when.
+     *
+     * @return array{due_date: string|null, amount: float}|null
+     */
+    public static function nextPart(Invoice $invoice): ?array
+    {
+        $part = collect(self::parts($invoice))->first(fn ($p) => $p['paid'] < $p['amount']);
+
+        return $part ? ['due_date' => $part['due_date'], 'amount' => round($part['amount'] - $part['paid'], 2)] : null;
     }
 
     public static function nextInvoiceNumber(): string

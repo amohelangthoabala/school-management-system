@@ -16,6 +16,13 @@ export type FeeInvoice = {
     paid: number;
     balance: number;
     status: string;
+    due_now: number;
+    parts: {
+        due_date: string | null;
+        amount: number;
+        paid: number;
+        late: boolean;
+    }[];
     items: { description: string; amount: number }[];
 };
 
@@ -37,6 +44,8 @@ export type FeePayment = {
 
 export type FeeAccountData = {
     owed: number;
+    due_now: number;
+    next: { due_date: string | null; amount: number } | null;
     credit: number;
     children: { id: number; name: string; owed: number }[];
     invoices: FeeInvoice[];
@@ -94,7 +103,9 @@ export function InvoiceList({
                                 >
                                     {i.balance <= 0
                                         ? `Paid · ${money(i.total)}`
-                                        : `${money(i.balance)} to pay of ${money(i.total)}${i.due_date ? `, due ${i.due_date}` : ''}`}
+                                        : i.due_now > 0
+                                          ? `${money(i.due_now)} late, ${money(i.balance)} to pay of ${money(i.total)}`
+                                          : `${money(i.balance)} to pay of ${money(i.total)}${i.parts.length > 0 ? `, in ${i.parts.length} parts` : i.due_date ? `, due ${i.due_date}` : ''}`}
                                 </span>
                             </span>
                             <span
@@ -133,6 +144,7 @@ export function InvoiceList({
                                     </span>
                                 </p>
                             )}
+                            {i.parts.length > 0 && <PartList parts={i.parts} />}
                             <p className="text-xs text-muted-foreground">
                                 Bill {i.number}
                             </p>
@@ -141,6 +153,43 @@ export function InvoiceList({
                 </li>
             ))}
         </ul>
+    );
+}
+
+/** A bill paid in parts: each part, by when, and what's paid on it. */
+function PartList({ parts }: { parts: FeeInvoice['parts'] }) {
+    return (
+        <div className="mt-2 grid gap-1 rounded-lg bg-muted/50 p-2">
+            <p className="text-xs font-medium text-muted-foreground">
+                Paid in parts
+            </p>
+            {parts.map((part, n) => {
+                const done = part.paid >= part.amount;
+
+                return (
+                    <p
+                        key={n}
+                        className={cn(
+                            'flex justify-between gap-3',
+                            part.late && 'font-medium text-destructive',
+                        )}
+                    >
+                        <span>
+                            {money(part.amount)} by {part.due_date}
+                        </span>
+                        <span className="tabular-nums">
+                            {done
+                                ? 'Paid'
+                                : part.paid > 0
+                                  ? `${money(part.amount - part.paid)} left`
+                                  : part.late
+                                    ? 'Late'
+                                    : ''}
+                        </span>
+                    </p>
+                );
+            })}
+        </div>
     );
 }
 

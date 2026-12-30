@@ -3,6 +3,7 @@ import { ArrowLeft, Printer } from 'lucide-react';
 import { useState } from 'react';
 import Field from '@/components/field';
 import FormDialog from '@/components/form-dialog';
+import { NextPayment } from '@/components/fees/child-fees';
 import { InvoiceList, PaymentList } from '@/components/fees/fee-account';
 import type { FeeAccountData } from '@/components/fees/fee-account';
 import PayMethod from '@/components/fees/pay-method';
@@ -99,6 +100,7 @@ export default function StudentFees({
                                     ? money(account.owed)
                                     : 'Paid up'}
                             </p>
+                            <NextPayment account={account} />
                             {account.credit > 0 && (
                                 <p className="text-sm text-primary">
                                     {money(account.credit)} paid in advance, for

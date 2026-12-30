@@ -26,6 +26,7 @@ type Learner = {
     admission_number: string | null;
     classroom: string;
     owed: number;
+    due_now: number;
     overdue: boolean;
 };
 
@@ -36,11 +37,13 @@ type Props = {
         billed: number;
         paid: number;
         outstanding: number;
+        late: number;
         owing: number;
     };
     toBill: number;
     billedCount: number;
     dueDate: string;
+    plan: string;
     waiting: number;
     classes: {
         id: number;
@@ -63,6 +66,7 @@ export default function Fees(props: Props) {
         toBill,
         billedCount,
         dueDate,
+        plan,
         classes,
         learners,
     } = props;
@@ -183,6 +187,11 @@ export default function Fees(props: Props) {
                             <Tile
                                 label={`Still owed, ${totals.owing} ${totals.owing === 1 ? 'learner' : 'learners'}`}
                                 value={money(totals.outstanding)}
+                                note={
+                                    totals.late > 0
+                                        ? `${money(totals.late)} of it late`
+                                        : undefined
+                                }
                                 strong
                             />
                         </div>
@@ -224,6 +233,7 @@ export default function Fees(props: Props) {
                                             />
                                             <Field
                                                 label="Pay by"
+                                                hint={plan}
                                                 htmlFor="due_date"
                                                 error={
                                                     errors.due_date ??
@@ -324,10 +334,12 @@ export default function Fees(props: Props) {
 function Tile({
     label,
     value,
+    note,
     strong = false,
 }: {
     label: string;
     value: string;
+    note?: string;
     strong?: boolean;
 }) {
     return (
@@ -341,6 +353,9 @@ function Tile({
             <p className="mt-1 font-display text-2xl font-semibold tabular-nums">
                 {value}
             </p>
+            {note && (
+                <p className="text-sm font-medium text-destructive">{note}</p>
+            )}
         </div>
     );
 }
@@ -360,6 +375,11 @@ function Owed({ learner: l }: { learner: Learner }) {
             )}
         >
             {money(l.owed)}
+            {l.due_now > 0 && l.due_now < l.owed && (
+                <span className="block text-xs font-normal">
+                    {money(l.due_now)} late
+                </span>
+            )}
         </span>
     );
 }

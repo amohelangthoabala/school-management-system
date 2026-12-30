@@ -62,6 +62,7 @@ export default function ChildFees({
                             ? ` ${money(fees.credit)} paid in advance.`
                             : ''}
                     </p>
+                    <NextPayment account={fees} />
                 </div>
                 {ways.length > 0 && (
                     <FormDialog
@@ -209,3 +210,37 @@ export default function ChildFees({
         </section>
     );
 }
+
+/** What to pay next: what's late now, or the next part and its date. */
+export function NextPayment({ account }: { account: FeeAccountData }) {
+    if (account.owed <= 0) {
+        return null;
+    }
+
+    if (account.due_now > 0) {
+        return (
+            <p className="mt-2 rounded-lg bg-destructive/10 px-3 py-1.5 text-sm font-medium text-destructive">
+                {money(account.due_now)} should have been paid by now.
+            </p>
+        );
+    }
+
+    if (account.next && account.next.amount < account.owed) {
+        return (
+            <p className="mt-2 rounded-lg bg-sun-soft/60 px-3 py-1.5 text-sm">
+                Next: <strong>{money(account.next.amount)}</strong>
+                {account.next.due_date
+                    ? ` by ${formatDay(account.next.due_date)}`
+                    : ''}
+            </p>
+        );
+    }
+
+    return null;
+}
+
+const formatDay = (iso: string) =>
+    new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'long',
+    });

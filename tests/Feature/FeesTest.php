@@ -17,6 +17,8 @@ use App\Models\Student;
 use App\Models\Term;
 use App\Models\User;
 use App\Support\CurrentSchool;
+use App\Support\Fees;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -89,7 +91,7 @@ class FeesTest extends TestCase
                 ['name' => 'Sports', 'charged' => 'term', 'is_optional' => false, 'amounts' => [$this->grade4->id => 100, $this->grade7->id => 100]],
                 ['name' => 'Transport', 'charged' => 'term', 'is_optional' => true, 'amounts' => [$this->grade4->id => 400, $this->grade7->id => 400]],
             ],
-            'settings' => ['mpesa' => '5800 1122', 'ecocash' => null, 'bank' => 'Standard Lesotho Bank 0123', 'due_days' => 14],
+            'settings' => ['mpesa' => '5800 1122', 'ecocash' => null, 'bank' => 'Standard Lesotho Bank 0123', 'due_days' => 14, 'plan' => 'none'],
         ])->assertSessionHasNoErrors()->assertRedirect(route('fees.index'));
     }
 
@@ -242,6 +244,11 @@ class FeesTest extends TestCase
         $this->bill();
         $this->actingAs($this->admin)->post(route('fees.students.pay', $this->tumelo), ['amount' => 1600, 'method' => 'cash', 'paid_on' => now()->toDateString()]);
 
+        // Nothing is due until the pay-by date.
+        $this->post(route('fees.remind'))->assertRedirect();
+        $this->assertSame(0, NotificationMessage::withoutSchoolScope()->where('template', 'fee_reminder')->count());
+
+        $this->travelTo('2027-02-01');
         $this->post(route('fees.remind'))->assertRedirect();
         // Mpho's family owes (one message for both children); Tumelo is paid up.
         $reminders = NotificationMessage::withoutSchoolScope()->where('template', 'fee_reminder')->get();
@@ -283,7 +290,7 @@ class FeesTest extends TestCase
                 ]],
                 ['name' => 'Books', 'charged' => 'year', 'amounts' => [$g4 => 600, $g7 => 900]],
             ],
-            'settings' => ['due_days' => 14],
+            'settings' => ['due_days' => 14, 'plan' => 'none'],
         ])->assertSessionHasNoErrors();
 
         $this->get(route('fees.setup'))->assertInertia(fn (Assert $page) => $page
@@ -304,9 +311,52 @@ class FeesTest extends TestCase
         $this->assertSame(['Tuition'], $term2Bill->items()->pluck('description')->all());
 
         // A fee on bills, taken off the list, is retired, not shown again.
-        $this->put(route('fees.setup.save'), ['fees' => [['name' => 'Tuition', 'charged' => 'term', 'amounts' => [$g4 => 1500, $g7 => 1800]]], 'settings' => ['due_days' => 14]]);
+        $this->put(route('fees.setup.save'), ['fees' => [['name' => 'Tuition', 'charged' => 'term', 'amounts' => [$g4 => 1500, $g7 => 1800]]], 'settings' => ['due_days' => 14, 'plan' => 'none']]);
         $this->get(route('fees.setup'))->assertInertia(fn (Assert $page) => $page->has('fees', 1));
         $this->assertNotNull(FeeCategory::withoutSchoolScope()->where('name', 'Books')->value('retired_at'));
+    }
+
+    public function test_a_deposit_plan_says_what_is_due_when_and_reminds_only_for_that(): void
+    {
+        $this->travelTo('2027-01-15');
+        $g4 = $this->grade4->id;
+        $g7 = $this->grade7->id;
+        $this->actingAs($this->admin)->put(route('fees.setup.save'), [
+            'fees' => [['name' => 'Tuition', 'charged' => 'term', 'amounts' => [$g4 => 1600, $g7 => 1600]]],
+            'settings' => ['due_days' => 14, 'plan' => 'deposit', 'deposit_type' => 'percent', 'deposit' => 50, 'deposit_days' => 7],
+        ])->assertSessionHasNoErrors();
+
+        $this->post(route('fees.bill'), ['term_id' => $this->term->id, 'due_date' => '2027-03-15'])->assertSessionHasNoErrors();
+        $tumelo = $this->invoiceOf($this->tumelo);
+        $this->assertSame([['due_date' => '2027-01-22', 'amount' => 800], ['due_date' => '2027-03-15', 'amount' => 800]], $tumelo->instalments);
+
+        // Tumelo's family pays M500 of the M800 deposit.
+        $this->post(route('fees.students.pay', $this->tumelo), ['amount' => 500, 'method' => 'cash', 'paid_on' => '2027-01-15']);
+
+        // Before the deposit date nothing is late and no one is reminded.
+        $this->post(route('fees.remind'));
+        $this->assertSame(0, NotificationMessage::withoutSchoolScope()->where('template', 'fee_reminder')->count());
+
+        $this->travelTo('2027-01-25');
+        $this->get(route('fees.students.show', $this->tumelo))->assertInertia(fn (Assert $page) => $page
+            ->where('account.due_now', 300)
+            ->where('account.invoices.0.parts.0.paid', 500)
+            ->where('account.invoices.0.parts.0.late', true)
+            ->where('account.invoices.0.parts.1.late', false));
+        $this->get(route('fees.index'))->assertInertia(fn (Assert $page) => $page->where('totals.late', 300 + 800 + 800));
+
+        $this->post(route('fees.remind'));
+        $reminder = NotificationMessage::withoutSchoolScope()->where('template', 'fee_reminder')->where('user_id', '!=', $this->mother->id)->sole();
+        $this->assertStringContainsString('M300.00', $reminder->payload['text']);
+    }
+
+    public function test_a_monthly_plan_splits_the_bill_by_month(): void
+    {
+        $parts = Fees::schedule(1000, CarbonImmutable::parse('2027-01-15'), CarbonImmutable::parse('2027-04-10'), [...Fees::DEFAULT_SETTINGS, 'plan' => 'monthly']);
+
+        $this->assertSame(['2027-02-10', '2027-03-10', '2027-04-10'], array_column($parts, 'due_date'));
+        $this->assertSame([333.33, 333.33, 333.34], array_column($parts, 'amount'));
+        $this->assertSame([], Fees::schedule(1000, CarbonImmutable::parse('2027-01-15'), CarbonImmutable::parse('2027-01-29'), [...Fees::DEFAULT_SETTINGS, 'plan' => 'monthly']));
     }
 
     public function test_only_admins_handle_fees(): void

@@ -20,6 +20,7 @@ use App\Support\Fees;
 use App\Support\PhoneNumber;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -47,13 +48,17 @@ class FeeController extends Controller
         $school = School::findOrFail($this->schoolId());
 
         $termInvoices = $term ? Invoice::where('term_id', $term->id)->where('status', '!=', 'cancelled') : null;
+        // What each learner owes, and how much of it should be paid by now
+        // (parts of a payment plan whose date has passed).
         $balances = Invoice::query()
             ->where('status', '!=', 'cancelled')
             ->where('balance', '>', 0)
-            ->selectRaw('student_id, sum(balance) as owed, min(due_date) as due')
-            ->groupBy('student_id')
             ->get()
-            ->keyBy('student_id');
+            ->groupBy('student_id')
+            ->map(fn ($bills) => (object) [
+                'owed' => round((float) $bills->sum('balance'), 2),
+                'due_now' => round($bills->sum(fn (Invoice $i) => Fees::dueNow($i)), 2),
+            ]);
 
         $enrolments = StudentEnrollment::query()
             ->whereNull('left_on')
@@ -70,7 +75,8 @@ class FeeController extends Controller
             'admission_number' => $e->student->admission_number,
             'classroom' => $e->classroom->name,
             'owed' => round((float) ($balances[$e->student_id]->owed ?? 0), 2),
-            'overdue' => isset($balances[$e->student_id]) && $balances[$e->student_id]->due !== null && $balances[$e->student_id]->due < now()->toDateString(),
+            'due_now' => (float) ($balances[$e->student_id]->due_now ?? 0),
+            'overdue' => ($balances[$e->student_id]->due_now ?? 0) > 0,
         ])->sortBy('name')->values();
 
         $classes = $enrolments
@@ -94,6 +100,8 @@ class FeeController extends Controller
 
         $billed = $term ? Invoice::where('term_id', $term->id)->pluck('student_id') : collect();
 
+        $settings = Fees::settings($school);
+
         return Inertia::render('fees/index', [
             'term' => $term ? ['id' => $term->id, 'name' => $term->name, 'start_date' => $term->start_date?->toDateString()] : null,
             'ready' => FeeStructureItem::where('amount', '>', 0)->exists(),
@@ -102,10 +110,22 @@ class FeeController extends Controller
                 'paid' => round((float) ($termInvoices?->clone()->sum('amount_paid') ?? 0), 2),
                 'outstanding' => round((float) $balances->sum('owed'), 2),
                 'owing' => $balances->count(),
+                'late' => round((float) $balances->sum('due_now'), 2),
             ],
             'toBill' => $term ? $enrolments->whereNotIn('student_id', $billed)->count() : 0,
             'billedCount' => $billed->count(),
-            'dueDate' => now()->max($term?->start_date ?? now())->copy()->addDays(Fees::settings($school)['due_days'])->toDateString(),
+            // Paying monthly runs to the end of the term.
+            'dueDate' => $settings['plan'] === 'monthly' && $term?->end_date?->isFuture()
+                ? $term->end_date->toDateString()
+                : now()->max($term?->start_date ?? now())->copy()->addDays($settings['due_days'])->toDateString(),
+            'plan' => match ($settings['plan']) {
+                'deposit' => __('Parents pay a deposit of :deposit within :days days, the rest by this date.', [
+                    'deposit' => $settings['deposit_type'] === 'amount' ? Fees::money((float) $settings['deposit']) : rtrim(rtrim(number_format((float) $settings['deposit'], 2), '0'), '.').'%',
+                    'days' => $settings['deposit_days'],
+                ]),
+                'monthly' => __('Parents pay a part each month up to this date.'),
+                default => __('Parents pay the whole bill by this date, in as many payments as they like.'),
+            },
             'waiting' => Payment::where('status', 'pending')->count(),
             'classes' => $classes,
             'learners' => $learners,
@@ -177,6 +197,10 @@ class FeeController extends Controller
             'settings.ecocash' => ['nullable', 'string', 'max:40'],
             'settings.bank' => ['nullable', 'string', 'max:300'],
             'settings.due_days' => ['required', 'integer', 'min:0', 'max:120'],
+            'settings.plan' => ['required', 'in:none,deposit,monthly'],
+            'settings.deposit_type' => ['required_if:settings.plan,deposit', 'nullable', 'in:percent,amount'],
+            'settings.deposit' => ['required_if:settings.plan,deposit', 'nullable', 'numeric', 'min:0', 'max:1000000'],
+            'settings.deposit_days' => ['required_if:settings.plan,deposit', 'nullable', 'integer', 'min:0', 'max:90'],
         ], [], ['fees.*.name' => 'fee name']);
 
         $grades = Classroom::where('academic_year_id', $year->id)->pluck('grade_level_id')->unique()->all();
@@ -229,6 +253,10 @@ class FeeController extends Controller
             'ecocash' => $data['settings']['ecocash'] ?? null,
             'bank' => $data['settings']['bank'] ?? null,
             'due_days' => (int) $data['settings']['due_days'],
+            'plan' => $data['settings']['plan'],
+            'deposit_type' => $data['settings']['deposit_type'] ?? 'percent',
+            'deposit' => (float) ($data['settings']['deposit'] ?? 50),
+            'deposit_days' => (int) ($data['settings']['deposit_days'] ?? 7),
         ]]);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Fees saved.')]);
@@ -294,9 +322,17 @@ class FeeController extends Controller
                 continue;
             }
 
+            // Only what should be paid by now: a part of a plan whose date
+            // passed, or a bill past its due date.
+            $dueNow = $bills->sum(fn (Invoice $i) => Fees::dueNow($i));
+
+            if ($dueNow <= 0) {
+                continue;
+            }
+
             $student = $bills->first()->student;
 
-            if (Fees::tell($student, 'fee_reminder', [$school->name, $student->first_name, Fees::money($bills->sum('balance')), route('children.show', $student->id)], $bills->first())) {
+            if (Fees::tell($student, 'fee_reminder', [$school->name, $student->first_name, Fees::money($dueNow), route('children.show', $student->id)], $bills->first())) {
                 Invoice::whereKey($bills->modelKeys())->update(['reminded_at' => now()]);
                 $sent++;
             }
@@ -304,7 +340,7 @@ class FeeController extends Controller
 
         Inertia::flash('toast', ['type' => 'success', 'message' => $sent > 0
             ? trans_choice('Reminder going to :count family on WhatsApp.|Reminders going to :count families on WhatsApp.', $sent)
-            : __('No one to remind: they were reminded in the last three days, or have no phone number.')]);
+            : __('No one to remind: nothing is due yet, they were reminded in the last three days, or have no phone number.')]);
 
         return back();
     }
@@ -374,6 +410,7 @@ class FeeController extends Controller
                 }
 
                 $invoice->recalculate();
+                $invoice->update(['instalments' => Fees::schedule((float) $invoice->total_amount, $invoice->created_at, $invoice->due_date ?? now(), Fees::settings(School::findOrFail($invoice->school_id))) ?: null]);
             });
             $message = __('Saved. :term’s bill is now :amount.', ['term' => $term->name, 'amount' => Fees::money($invoice->total_amount)]);
         } elseif ($invoice !== null) {
@@ -618,6 +655,9 @@ class FeeController extends Controller
 
         return [
             'owed' => round((float) $invoices->sum('balance'), 2),
+            'due_now' => round($invoices->sum(fn (Invoice $i) => Fees::dueNow($i)), 2),
+            // The soonest part still to pay, across the family's bills.
+            'next' => $invoices->map(fn (Invoice $i) => Fees::nextPart($i))->filter()->sortBy(fn ($p) => $p['due_date'] ?? '9999')->first(),
             'credit' => Fees::credit($ids),
             'children' => $family->map(fn (Student $s) => [
                 'id' => $s->id,
@@ -631,7 +671,9 @@ class FeeController extends Controller
                 'child' => $family->firstWhere('id', $i->student_id)?->first_name,
                 'term' => trim(($i->term?->name ?? '').($i->academicYear ? ', '.$i->academicYear->name : ''), ', '),
                 'due_date' => $i->due_date?->format('j F Y'),
-                'overdue' => (float) $i->balance > 0 && $i->due_date?->isPast(),
+                'overdue' => Fees::dueNow($i) > 0,
+                'due_now' => Fees::dueNow($i),
+                'parts' => $i->instalments ? collect(Fees::parts($i))->map(fn ($p) => [...$p, 'due_date' => $p['due_date'] ? Carbon::parse($p['due_date'])->format('j F') : null])->all() : [],
                 'total' => (float) $i->total_amount,
                 'paid' => (float) $i->amount_paid,
                 'balance' => (float) $i->balance,

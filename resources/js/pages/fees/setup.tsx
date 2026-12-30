@@ -36,6 +36,10 @@ type Props = {
         ecocash: string | null;
         bank: string | null;
         due_days: number;
+        plan: 'none' | 'deposit' | 'monthly';
+        deposit_type: 'percent' | 'amount';
+        deposit: number;
+        deposit_days: number;
     };
 };
 
@@ -74,6 +78,10 @@ export default function FeeSetup({
             ecocash: settings.ecocash ?? '',
             bank: settings.bank ?? '',
             due_days: settings.due_days,
+            plan: settings.plan,
+            deposit_type: settings.deposit_type,
+            deposit: settings.deposit,
+            deposit_days: settings.deposit_days,
         },
     });
     const errors = form.errors as Record<string, string | undefined>;
@@ -255,6 +263,184 @@ export default function FeeSetup({
                                     ))}
                                 </tbody>
                             </table>
+                        </section>
+
+                        <section className="grid gap-4 rounded-2xl border border-border bg-card p-5">
+                            <div>
+                                <h2 className="font-display text-lg font-semibold">
+                                    Paying in parts
+                                </h2>
+                                <p className="text-sm text-muted-foreground">
+                                    Parents can always pay any amount towards a
+                                    bill. This sets what you expect by when: it
+                                    shows on their bill, and reminders go only
+                                    for what is due.
+                                </p>
+                            </div>
+                            <div
+                                className="grid gap-2 sm:grid-cols-3"
+                                role="radiogroup"
+                            >
+                                {(
+                                    [
+                                        [
+                                            'none',
+                                            'All by the pay-by date',
+                                            'One date for the whole bill',
+                                        ],
+                                        [
+                                            'deposit',
+                                            'A deposit, then the rest',
+                                            'e.g. half within a week',
+                                        ],
+                                        [
+                                            'monthly',
+                                            'A part each month',
+                                            'Equal parts up to the pay-by date',
+                                        ],
+                                    ] as const
+                                ).map(([value, label, hint]) => (
+                                    <button
+                                        key={value}
+                                        type="button"
+                                        role="radio"
+                                        aria-checked={
+                                            form.data.settings.plan === value
+                                        }
+                                        onClick={() =>
+                                            setSetting('plan', value)
+                                        }
+                                        className={cn(
+                                            'rounded-xl border px-3 py-2 text-left transition',
+                                            form.data.settings.plan === value
+                                                ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                                                : 'border-border hover:bg-muted',
+                                        )}
+                                    >
+                                        <span className="block text-sm font-medium">
+                                            {label}
+                                        </span>
+                                        <span className="text-xs text-muted-foreground">
+                                            {hint}
+                                        </span>
+                                    </button>
+                                ))}
+                            </div>
+                            {form.data.settings.plan === 'deposit' && (
+                                <div className="flex flex-wrap items-end gap-3">
+                                    <Field
+                                        label="Deposit"
+                                        htmlFor="deposit"
+                                        error={errors['settings.deposit']}
+                                        className="w-32"
+                                    >
+                                        <Input
+                                            id="deposit"
+                                            type="number"
+                                            min={0}
+                                            step="0.01"
+                                            value={form.data.settings.deposit}
+                                            onChange={(e) =>
+                                                setSetting(
+                                                    'deposit',
+                                                    e.target.value,
+                                                )
+                                            }
+                                        />
+                                    </Field>
+                                    <div
+                                        className="flex rounded-lg border border-border p-0.5"
+                                        role="radiogroup"
+                                        aria-label="Deposit as"
+                                    >
+                                        {(
+                                            [
+                                                ['percent', '% of the bill'],
+                                                ['amount', 'Maloti'],
+                                            ] as const
+                                        ).map(([value, label]) => (
+                                            <button
+                                                key={value}
+                                                type="button"
+                                                role="radio"
+                                                aria-checked={
+                                                    form.data.settings
+                                                        .deposit_type === value
+                                                }
+                                                onClick={() =>
+                                                    setSetting(
+                                                        'deposit_type',
+                                                        value,
+                                                    )
+                                                }
+                                                className={cn(
+                                                    'rounded-md px-3 py-1.5 text-sm',
+                                                    form.data.settings
+                                                        .deposit_type === value
+                                                        ? 'bg-primary text-primary-foreground'
+                                                        : 'text-muted-foreground',
+                                                )}
+                                            >
+                                                {label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <Field
+                                        label="Within (days of the bill)"
+                                        htmlFor="deposit_days"
+                                        error={errors['settings.deposit_days']}
+                                        className="w-44"
+                                    >
+                                        <Input
+                                            id="deposit_days"
+                                            type="number"
+                                            min={0}
+                                            max={90}
+                                            value={
+                                                form.data.settings.deposit_days
+                                            }
+                                            onChange={(e) =>
+                                                setSetting(
+                                                    'deposit_days',
+                                                    e.target.value,
+                                                )
+                                            }
+                                        />
+                                    </Field>
+                                    <p className="w-full text-sm text-muted-foreground">
+                                        On an M2,000 bill:{' '}
+                                        {money(
+                                            form.data.settings.deposit_type ===
+                                                'amount'
+                                                ? Math.min(
+                                                      num(
+                                                          form.data.settings
+                                                              .deposit,
+                                                      ),
+                                                      2000,
+                                                  )
+                                                : (2000 *
+                                                      Math.min(
+                                                          num(
+                                                              form.data.settings
+                                                                  .deposit,
+                                                          ),
+                                                          100,
+                                                      )) /
+                                                      100,
+                                        )}{' '}
+                                        within {form.data.settings.deposit_days}{' '}
+                                        days, the rest by the pay-by date.
+                                    </p>
+                                </div>
+                            )}
+                            {form.data.settings.plan === 'monthly' && (
+                                <p className="text-sm text-muted-foreground">
+                                    A bill sent on 15 January, to pay by 10
+                                    April, is paid in three parts: 10 February,
+                                    10 March and 10 April.
+                                </p>
+                            )}
                         </section>
 
                         <section className="grid gap-4 rounded-2xl border border-border bg-card p-5">

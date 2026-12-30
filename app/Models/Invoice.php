@@ -24,6 +24,7 @@ class Invoice extends Model
             'amount_paid' => 'decimal:2',
             'balance' => 'decimal:2',
             'due_date' => 'date',
+            'instalments' => 'array',
         ];
     }
 
