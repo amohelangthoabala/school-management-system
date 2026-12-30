@@ -155,3 +155,7 @@ Artisan::command('leseli:prune-applicants', function () {
 })->purpose('Remove the accounts of parents whose children were not admitted, 30 days after the decision');
 
 Schedule::command('leseli:prune-applicants')->dailyAt('02:30');
+
+// No queue worker runs on the server: the scheduler sends what's waiting
+// (announcement emails) every minute.
+Schedule::command('queue:work --stop-when-empty --max-time=50 --tries=3')->everyMinute()->withoutOverlapping();

@@ -14,6 +14,7 @@ declare module '@inertiajs/core' {
             auth: Auth;
             school: CurrentSchool | null;
             sidebarOpen: boolean;
+            unreadAnnouncements: number;
             [key: string]: unknown;
         };
     }

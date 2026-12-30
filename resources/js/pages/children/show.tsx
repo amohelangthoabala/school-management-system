@@ -1,5 +1,7 @@
 import { Head, Link } from '@inertiajs/react';
 import { ArrowLeft, FileText, GraduationCap, UserRound } from 'lucide-react';
+import type { Announcement } from '@/components/announcements/announcement-card';
+import LatestAnnouncements from '@/components/announcements/latest-announcements';
 import { PageBody } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { useInitials } from '@/hooks/use-initials';
@@ -43,11 +45,18 @@ type Props = {
     term: string | null;
     marks: Mark[];
     reports: IssuedReport[];
+    announcements: Announcement[];
 };
 
 const number = (n: number) => String(Number(n.toFixed(1)));
 
-export default function ChildShow({ child, term, marks, reports }: Props) {
+export default function ChildShow({
+    child,
+    term,
+    marks,
+    reports,
+    announcements,
+}: Props) {
     const getInitials = useInitials();
 
     return (
@@ -101,6 +110,8 @@ export default function ChildShow({ child, term, marks, reports }: Props) {
                         </div>
                     </div>
                 </section>
+
+                <LatestAnnouncements announcements={announcements} />
 
                 <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
                     {/* Marks */}

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\ScopesToSchool;
 use App\Http\Controllers\Setup\SetupJourneyController;
 use App\Models\AcademicYear;
+use App\Models\Announcement;
 use App\Models\Application;
 use App\Models\Classroom;
 use App\Models\ClassSubjectTeacher;
@@ -88,6 +89,7 @@ class DashboardController extends Controller
                     'full_name' => $s->full_name,
                     'classroom' => $s->currentEnrollment?->classroom?->name,
                 ]);
+            $props['announcements'] = AnnouncementController::latestFor($user, Announcement::classroomsOf($guardian));
         }
 
         return Inertia::render('dashboard', $props);

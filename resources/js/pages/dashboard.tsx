@@ -16,6 +16,8 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useState } from 'react';
+import type { Announcement } from '@/components/announcements/announcement-card';
+import LatestAnnouncements from '@/components/announcements/latest-announcements';
 import Chalkboard from '@/components/chalkboard';
 import type { ChalkItem } from '@/components/chalkboard';
 import {
@@ -59,6 +61,7 @@ type Props = {
         is_class_teacher: boolean;
     }[];
     myChildren?: { id: number; full_name: string; classroom: string | null }[];
+    announcements?: Announcement[];
 };
 
 function greeting(): string {
@@ -110,6 +113,7 @@ export default function Dashboard({
     unfinishedApplications,
     myClasses,
     myChildren,
+    announcements,
 }: Props) {
     const { auth, school } = usePage().props;
     // The office sees new applications arrive without a refresh.
@@ -341,6 +345,10 @@ export default function Dashboard({
                             ))}
                         </ul>
                     </section>
+                )}
+
+                {announcements && (
+                    <LatestAnnouncements announcements={announcements} />
                 )}
 
                 {!isAdmin && !myClasses?.length && !myChildren?.length && (

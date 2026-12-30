@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admissions\AdmissionFormController;
 use App\Http\Controllers\Admissions\ApplicationController;
+use App\Http\Controllers\AnnouncementController;
 use App\Http\Controllers\ApplicantController;
 use App\Http\Controllers\ApplicationDocumentController;
 use App\Http\Controllers\Assessment\ExamController;
@@ -85,6 +86,17 @@ Route::middleware(['auth', 'school'])->group(function () {
     // Any member of the student's school (the student lookup is limited to
     // the current school).
     Route::get('students/{student}/photo', [StudentController::class, 'photo'])->name('students.photo');
+
+    // Announcements: everyone reads them; admins and teachers write them.
+    Route::get('announcements', [AnnouncementController::class, 'index'])->name('announcements.index');
+    Route::get('announcements/{announcement}/attachment', [AnnouncementController::class, 'attachment'])->name('announcements.attachment');
+    Route::middleware('role:admin|teacher')->group(function () {
+        Route::get('announcements/create', [AnnouncementController::class, 'create'])->name('announcements.create');
+        Route::post('announcements', [AnnouncementController::class, 'store'])->name('announcements.store');
+        Route::get('announcements/{announcement}/edit', [AnnouncementController::class, 'edit'])->name('announcements.edit');
+        Route::post('announcements/{announcement}', [AnnouncementController::class, 'update'])->name('announcements.update');
+        Route::delete('announcements/{announcement}', [AnnouncementController::class, 'destroy'])->name('announcements.destroy');
+    });
 
     // Parents: their own children (checked in the controller).
     Route::get('children/{student}', [ChildController::class, 'show'])->name('children.show');

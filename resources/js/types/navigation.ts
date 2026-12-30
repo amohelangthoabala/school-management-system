@@ -13,4 +13,6 @@ export type NavItem = {
     /** Tailwind text colour for the icon, e.g. "text-leaf". */
     tone?: string;
     isActive?: boolean;
+    /** A count shown beside it, e.g. unread announcements. */
+    badge?: number;
 };

@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Http\Controllers\AnnouncementController;
 use App\Models\School;
 use App\Support\CurrentSchool;
 use App\Support\SchoolTheme;
@@ -64,6 +65,10 @@ class HandleInertiaRequests extends Middleware
             'theme' => fn () => SchoolTheme::for(
                 $request->route('school') instanceof School ? $request->route('school') : $school,
             ),
+            // A parent's announcements not opened yet, for the menu's badge.
+            'unreadAnnouncements' => fn () => $user && $school && $user->hasRole('parent') && ! $user->hasAnyRole(['admin', 'teacher'])
+                ? AnnouncementController::unreadCount($user)
+                : 0,
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
     }

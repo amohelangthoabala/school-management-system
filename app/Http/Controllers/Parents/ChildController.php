@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Parents;
 
+use App\Http\Controllers\AnnouncementController;
 use App\Http\Controllers\Assessment\ReportCardController;
 use App\Http\Controllers\Controller;
 use App\Models\Exam;
@@ -81,6 +82,7 @@ class ChildController extends Controller
             'term' => $term?->name,
             'marks' => $marks,
             'reports' => $reports,
+            'announcements' => AnnouncementController::latestFor($request->user(), $classroom ? [$classroom->id] : [], 5),
         ]);
     }
 

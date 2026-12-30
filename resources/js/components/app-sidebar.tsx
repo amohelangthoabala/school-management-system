@@ -8,6 +8,7 @@ import {
     FileText,
     PenLine,
     LayoutGrid,
+    Megaphone,
     School,
     Sparkles,
     UserRoundCog,
@@ -26,6 +27,7 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
+import { index as announcementsIndex } from '@/routes/announcements';
 import { index as marksIndex } from '@/routes/marks';
 import { index as reportsIndex } from '@/routes/reports';
 import { index as scalesIndex } from '@/routes/scales';
@@ -38,7 +40,7 @@ import { index as studentsIndex } from '@/routes/students';
 import type { NavItem } from '@/types';
 
 export function AppSidebar() {
-    const { auth, school } = usePage().props;
+    const { auth, school, unreadAnnouncements } = usePage().props;
     const isAdmin = auth.roles.includes('admin');
     const isTeacher = auth.roles.includes('teacher');
 
@@ -48,6 +50,13 @@ export function AppSidebar() {
             href: dashboard(),
             icon: LayoutGrid,
             tone: 'text-primary',
+        },
+        {
+            title: 'Announcements',
+            href: announcementsIndex(),
+            icon: Megaphone,
+            tone: 'text-coral',
+            badge: unreadAnnouncements,
         },
         ...(isAdmin
             ? [
