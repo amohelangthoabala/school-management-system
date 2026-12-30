@@ -8,7 +8,6 @@ use App\Support\Cloudflare;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
-use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
 use Spatie\Permission\Middleware\RoleMiddleware;
 
@@ -35,7 +34,9 @@ return Application::configure(basePath: dirname(__DIR__))
             HandleAppearance::class,
             SetCurrentSchool::class,
             HandleInertiaRequests::class,
-            AddLinkHeadersForPreloadedAssets::class,
+            // No AddLinkHeadersForPreloadedAssets: the page already has the
+            // preload tags, and the header (every font and chunk) grew past
+            // nginx's 4 KB header buffer and the live site answered 502.
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
