@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Support\PhoneNumber;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\Storage;
 
@@ -115,7 +116,15 @@ Artisan::command('leseli:wipe {--force : Skip the question (for scripts)}', func
         return 1;
     }
 
-    $this->call('migrate:fresh', ['--force' => true]);
+    // Production blocks migrate:fresh by default (AppServiceProvider); this
+    // command is the deliberate way to do it, after the question above.
+    DB::prohibitDestructiveCommands(false);
+
+    if ($this->call('migrate:fresh', ['--force' => true]) !== 0) {
+        $this->error('The database could not be emptied, so nothing else was deleted.');
+
+        return 1;
+    }
 
     foreach (['schools', 'students', 'applications'] as $folder) {
         Storage::disk('public')->deleteDirectory($folder);
