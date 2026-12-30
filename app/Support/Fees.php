@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\AcademicYear;
+use App\Models\Charge;
 use App\Models\Classroom;
 use App\Models\FeeCategory;
 use App\Models\FeeStructure;
@@ -307,6 +308,54 @@ class Fees
     }
 
     /**
+     * Bill chosen learners for a one-off charge, each once, and tell their
+     * parents. Returns the new bills.
+     *
+     * @param  iterable<int>  $studentIds
+     * @return Collection<int, Invoice>
+     */
+    public static function billCharge(Charge $charge, iterable $studentIds, ?int $staffId = null): Collection
+    {
+        $already = $charge->invoices()->where('status', '!=', 'cancelled')->pluck('student_id')->all();
+        $school = School::findOrFail($charge->school_id);
+
+        return Student::query()
+            ->whereIn('id', collect($studentIds)->diff($already)->all())
+            ->get()
+            ->map(function (Student $student) use ($charge, $staffId, $school) {
+                $invoice = DB::transaction(function () use ($student, $charge, $staffId) {
+                    $invoice = Invoice::create([
+                        'student_id' => $student->id,
+                        'academic_year_id' => $charge->academic_year_id,
+                        'term_id' => null,
+                        'charge_id' => $charge->id,
+                        'invoice_number' => self::nextInvoiceNumber(),
+                        'title' => $charge->title,
+                        'due_date' => $charge->due_date,
+                        'status' => 'pending',
+                        'issued_by' => $staffId,
+                    ]);
+                    $invoice->items()->create(['description' => $charge->title, 'amount' => (float) $charge->amount]);
+                    $invoice->recalculate();
+                    self::applyCredit($student);
+
+                    return $invoice->fresh();
+                });
+
+                self::tell($student, 'fees_billed', [
+                    $school->name,
+                    $student->first_name,
+                    $charge->title,
+                    self::money((float) $invoice->total_amount),
+                    $invoice->due_date?->format('j F') ?? __('as soon as you can'),
+                    route('children.show', $student->id),
+                ], $invoice);
+
+                return $invoice;
+            });
+    }
+
+    /**
      * The joining fees by grade for parents deciding to apply: one amount
      * when every grade pays the same.
      *
@@ -512,7 +561,12 @@ class Fees
 
         $left = round((float) $payment->amount - (float) $payment->allocations()->sum('amount_allocated'), 2);
 
-        foreach (self::unpaid(self::family($payment->student)->pluck('id')) as $invoice) {
+        // The bill it's for first (a camp, say), then the oldest.
+        $bills = self::unpaid(self::family($payment->student)->pluck('id'))
+            ->sortBy(fn (Invoice $i) => $i->id === $payment->for_invoice_id ? 0 : 1)
+            ->values();
+
+        foreach ($bills as $invoice) {
             if ($left <= 0) {
                 break;
             }

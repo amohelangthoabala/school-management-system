@@ -258,3 +258,35 @@ export function PaymentList({
         </ul>
     );
 }
+
+/**
+ * "What is it for?" on a payment, when the family has more than one bill
+ * to pay: the chosen bill is paid first, anything over goes to the oldest.
+ */
+export function PaymentFor({ invoices }: { invoices: FeeInvoice[] }) {
+    const open = invoices.filter((i) => i.balance > 0);
+
+    if (open.length < 2) {
+        return null;
+    }
+
+    return (
+        <label className="grid gap-1.5 text-sm">
+            <span className="font-medium">What is it for?</span>
+            <select
+                name="for_invoice_id"
+                defaultValue=""
+                className="h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs"
+            >
+                <option value="">The oldest bills first</option>
+                {[...open].reverse().map((i) => (
+                    <option key={i.id} value={i.id}>
+                        {i.term || 'Fees'}
+                        {i.child ? ` · ${i.child}` : ''} ({money(i.balance)} to
+                        pay)
+                    </option>
+                ))}
+            </select>
+        </label>
+    );
+}

@@ -6,6 +6,7 @@ use App\Actions\People\AddSchoolMember;
 use App\Actions\People\CreateGuardian;
 use App\Http\Controllers\People\StudentController;
 use App\Models\AcademicYear;
+use App\Models\Charge;
 use App\Models\Classroom;
 use App\Models\FeeCategory;
 use App\Models\GradeLevel;
@@ -357,6 +358,52 @@ class FeesTest extends TestCase
         $this->assertSame(['2027-02-10', '2027-03-10', '2027-04-10'], array_column($parts, 'due_date'));
         $this->assertSame([333.33, 333.33, 333.34], array_column($parts, 'amount'));
         $this->assertSame([], Fees::schedule(1000, CarbonImmutable::parse('2027-01-15'), CarbonImmutable::parse('2027-01-29'), [...Fees::DEFAULT_SETTINGS, 'plan' => 'monthly']));
+    }
+
+    public function test_a_one_off_charge_bills_chosen_learners_and_a_payment_can_be_for_it(): void
+    {
+        $this->setFees();
+        $this->bill();
+        $class7 = Classroom::withoutSchoolScope()->where('name', 'Grade 7A')->value('id');
+
+        // Grade 7 winter classes, plus Tumelo from Grade 4.
+        $this->post(route('fees.charges.store'), [
+            'title' => 'Winter classes', 'amount' => 450, 'due_date' => '2027-06-20',
+            'classroom_ids' => [$class7], 'student_ids' => [$this->tumelo->id],
+        ])->assertSessionHasNoErrors();
+
+        $charge = Charge::withoutSchoolScope()->sole();
+        $this->assertEqualsCanonicalizing([$this->lineo->id, $this->tumelo->id], $charge->invoices()->withoutGlobalScopes()->pluck('student_id')->all());
+        $this->assertSame(2, NotificationMessage::withoutSchoolScope()->where('template', 'fees_billed')->where('related_id', '!=', null)->whereIn('related_id', $charge->invoices()->withoutGlobalScopes()->pluck('id'))->count());
+
+        // Billing again skips who already has it.
+        $this->post(route('fees.charges.add', $charge), ['classroom_ids' => [$class7]])->assertSessionHasNoErrors();
+        $this->assertSame(2, $charge->invoices()->withoutGlobalScopes()->count());
+
+        // The mother pays for the classes: it goes there, not to the older term bills.
+        $camp = $charge->invoices()->withoutGlobalScopes()->where('student_id', $this->lineo->id)->sole();
+        $this->post(route('fees.students.pay', $this->lineo), ['amount' => 450, 'method' => 'cash', 'paid_on' => now()->toDateString(), 'for_invoice_id' => $camp->id])->assertSessionHasNoErrors();
+        $this->assertSame('paid', $camp->fresh()->status);
+        $this->assertSame(0.0, (float) $this->invoiceOf($this->neo)->amount_paid);
+
+        $this->get(route('fees.charges.show', $charge))->assertInertia(fn (Assert $page) => $page
+            ->component('fees/charges/show')
+            ->has('bills', 2)
+            ->where('charge.collected', 450)
+            ->where('charge.owed', 450));
+
+        // Tumelo isn't going: his bill is cancelled. A paid bill can't be.
+        $tumelo = $charge->invoices()->withoutGlobalScopes()->where('student_id', $this->tumelo->id)->sole();
+        $this->delete(route('fees.charges.remove', [$charge, $tumelo]))->assertSessionHasNoErrors();
+        $this->assertSame('cancelled', $tumelo->fresh()->status);
+        $this->delete(route('fees.charges.remove', [$charge, $camp]))->assertSessionHasErrors('remove');
+
+        $this->get(route('fees.charges.index'))->assertInertia(fn (Assert $page) => $page
+            ->where('charges.0.learners', 1)
+            ->where('charges.0.paid', 1));
+
+        // Term billing is untouched by the charge.
+        $this->assertSame(1, Invoice::withoutSchoolScope()->where('student_id', $this->lineo->id)->whereNotNull('term_id')->count());
     }
 
     public function test_only_admins_handle_fees(): void

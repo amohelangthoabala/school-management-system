@@ -2,7 +2,11 @@ import { Landmark, Smartphone, Upload } from 'lucide-react';
 import { useState } from 'react';
 import Field from '@/components/field';
 import FormDialog from '@/components/form-dialog';
-import { InvoiceList, PaymentList } from '@/components/fees/fee-account';
+import {
+    InvoiceList,
+    PaymentFor,
+    PaymentList,
+} from '@/components/fees/fee-account';
 import type { FeeAccountData } from '@/components/fees/fee-account';
 import PayMethod from '@/components/fees/pay-method';
 import type { PayWay } from '@/components/fees/pay-method';
@@ -98,6 +102,7 @@ export default function ChildFees({
                                         required
                                     />
                                 </Field>
+                                <PaymentFor invoices={fees.invoices} />
                                 <div className="grid gap-2">
                                     <p className="text-sm font-medium">
                                         How you paid

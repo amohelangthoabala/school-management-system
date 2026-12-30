@@ -430,6 +430,7 @@ class FeeController extends Controller
     {
         $data = $request->validate([
             'amount' => ['required', 'numeric', 'min:1', 'max:1000000'],
+            'for_invoice_id' => ['nullable', 'integer'],
             'method' => ['required', Rule::in(self::METHODS)],
             'gateway' => ['nullable', 'required_if:method,mobile_money', Rule::in(self::GATEWAYS)],
             'reference' => ['nullable', 'string', 'max:60'],
@@ -443,6 +444,7 @@ class FeeController extends Controller
                 'student_id' => $student->id,
                 'payer_name' => $data['payer_name'] ?? null,
                 'amount' => $data['amount'],
+                'for_invoice_id' => self::billOfFamily($student, $data['for_invoice_id'] ?? null),
                 'method' => $data['method'],
                 'gateway' => $data['method'] === 'mobile_money' ? $data['gateway'] : ($data['method'] === 'bank_transfer' ? 'bank' : null),
                 'gateway_reference' => $data['reference'] ?? null,
@@ -712,5 +714,20 @@ class FeeController extends Controller
             'proof_is_image' => $p->proof_mime !== null && str_starts_with($p->proof_mime, 'image/'),
             'receipt_url' => in_array($p->status, ['successful', 'refunded'], true) ? route('fees.receipt', $p) : null,
         ];
+    }
+
+    /**
+     * A bill a payment is for, if it belongs to the learner's family.
+     */
+    public static function billOfFamily(Student $student, mixed $invoiceId): ?int
+    {
+        if (! $invoiceId) {
+            return null;
+        }
+
+        return Invoice::query()
+            ->whereKey($invoiceId)
+            ->whereIn('student_id', Fees::family($student)->pluck('id'))
+            ->value('id');
     }
 }

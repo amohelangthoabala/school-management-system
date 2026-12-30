@@ -142,6 +142,7 @@ class ChildController extends Controller
 
         $data = $request->validate([
             'amount' => ['required', 'numeric', 'min:1', 'max:1000000'],
+            'for_invoice_id' => ['nullable', 'integer'],
             'gateway' => ['required', Rule::in(['mpesa', 'ecocash', 'bank'])],
             'reference' => ['nullable', 'string', 'max:60'],
             'paid_on' => ['required', 'date', 'before_or_equal:today'],
@@ -162,6 +163,7 @@ class ChildController extends Controller
             'payer_name' => $request->user()->name,
             'payer_phone' => $request->user()->phone,
             'amount' => $data['amount'],
+            'for_invoice_id' => FeeController::billOfFamily($student, $data['for_invoice_id'] ?? null),
             'method' => $data['gateway'] === 'bank' ? 'bank_transfer' : 'mobile_money',
             'gateway' => $data['gateway'],
             'gateway_reference' => $data['reference'] ?? null,

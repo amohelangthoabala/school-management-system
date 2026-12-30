@@ -7,6 +7,7 @@ import {
     ReceiptText,
     Search,
     Settings2,
+    Tent,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import EmptyState from '@/components/empty-state';
@@ -18,6 +19,7 @@ import { Input } from '@/components/ui/input';
 import { money } from '@/lib/money';
 import { cn } from '@/lib/utils';
 import { bill, index, remind, setup, waiting } from '@/routes/fees';
+import { index as chargesIndex } from '@/routes/fees/charges';
 import { show as showStudent } from '@/routes/fees/students';
 
 type Learner = {
@@ -104,6 +106,11 @@ export default function Fees(props: Props) {
                                     </Link>
                                 </Button>
                             )}
+                            <Button variant="outline" asChild>
+                                <Link href={chargesIndex()}>
+                                    <Tent /> Other charges
+                                </Link>
+                            </Button>
                             <Button variant="outline" asChild>
                                 <Link href={setup()}>
                                     <Settings2 /> Fee amounts

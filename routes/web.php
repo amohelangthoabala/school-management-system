@@ -11,6 +11,7 @@ use App\Http\Controllers\Assessment\MarkingScaleController;
 use App\Http\Controllers\Assessment\ReportCardController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\Fees\ChargeController;
 use App\Http\Controllers\Fees\FeeController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\OnboardingController;
@@ -215,6 +216,11 @@ Route::middleware(['auth', 'school'])->group(function () {
             Route::put('payments/{payment}/confirm', [FeeController::class, 'confirm'])->name('payments.confirm');
             Route::put('payments/{payment}/reject', [FeeController::class, 'reject'])->name('payments.reject');
             Route::put('payments/{payment}/cancel', [FeeController::class, 'cancel'])->name('payments.cancel');
+            Route::get('charges', [ChargeController::class, 'index'])->name('charges.index');
+            Route::post('charges', [ChargeController::class, 'store'])->name('charges.store');
+            Route::get('charges/{charge}', [ChargeController::class, 'show'])->name('charges.show');
+            Route::post('charges/{charge}/learners', [ChargeController::class, 'add'])->name('charges.add');
+            Route::delete('charges/{charge}/bills/{invoice}', [ChargeController::class, 'remove'])->name('charges.remove');
         });
 
         Route::get('students', [StudentController::class, 'index'])->name('students.index');
