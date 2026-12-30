@@ -9,6 +9,7 @@ use App\Http\Controllers\Assessment\ExamController;
 use App\Http\Controllers\Assessment\MarkController;
 use App\Http\Controllers\Assessment\MarkingScaleController;
 use App\Http\Controllers\Assessment\ReportCardController;
+use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Fees\FeeController;
 use App\Http\Controllers\InvitationController;
@@ -118,6 +119,11 @@ Route::middleware(['auth', 'school'])->group(function () {
         Route::delete('marks/tests/{exam}', [ExamController::class, 'destroy'])->name('marks.tests.destroy');
         Route::get('marks/{exam}/{classroom}/{subject}', [MarkController::class, 'show'])->name('marks.show');
         Route::put('marks/{exam}/{classroom}/{subject}', [MarkController::class, 'save'])->name('marks.save');
+
+        // The morning register: class teachers (and admins) take it.
+        Route::get('attendance', [AttendanceController::class, 'index'])->name('attendance.index');
+        Route::get('attendance/{classroom}/{date?}', [AttendanceController::class, 'show'])->whereNumber('classroom')->name('attendance.show');
+        Route::put('attendance/{classroom}/{date}', [AttendanceController::class, 'save'])->whereNumber('classroom')->name('attendance.save');
 
         // Class teachers see their own class's reports and write remarks.
         Route::get('reports', [ReportCardController::class, 'index'])->name('reports.index');

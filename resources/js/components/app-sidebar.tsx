@@ -9,6 +9,7 @@ import {
     PenLine,
     LayoutGrid,
     Megaphone,
+    ClipboardCheck,
     Wallet,
     School,
     Sparkles,
@@ -29,6 +30,7 @@ import {
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
 import { index as announcementsIndex } from '@/routes/announcements';
+import { index as attendanceIndex } from '@/routes/attendance';
 import { index as feesIndex } from '@/routes/fees';
 import { index as marksIndex } from '@/routes/marks';
 import { index as reportsIndex } from '@/routes/reports';
@@ -91,6 +93,12 @@ export function AppSidebar() {
             : []),
         ...(isAdmin || isTeacher
             ? [
+                  {
+                      title: 'Register',
+                      href: attendanceIndex(),
+                      icon: ClipboardCheck,
+                      tone: 'text-sky',
+                  },
                   {
                       title: 'Marks',
                       href: marksIndex(),

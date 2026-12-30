@@ -30,6 +30,7 @@ import { useClipboard } from '@/hooks/use-clipboard';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import { index as applicationsIndex } from '@/routes/applications';
+import { show as registerShow } from '@/routes/attendance';
 import { show as showChild } from '@/routes/children';
 import { update as updateSchoolPage } from '@/routes/school-page';
 import { branding, journey } from '@/routes/setup';
@@ -59,6 +60,7 @@ type Props = {
         name: string;
         students_count: number;
         is_class_teacher: boolean;
+        register_taken: boolean | null;
     }[];
     myChildren?: { id: number; full_name: string; classroom: string | null }[];
     announcements?: Announcement[];
@@ -279,6 +281,28 @@ export default function Dashboard({
                         />
                     </section>
                 )}
+
+                {/* Class teachers: today's register */}
+                {myClasses
+                    ?.filter((c) => c.register_taken === false)
+                    .map((c) => (
+                        <Link
+                            key={`register-${c.id}`}
+                            href={registerShow({ classroom: c.id })}
+                            className="flex items-center gap-3 rounded-2xl border-2 border-primary/40 bg-card p-4 hover:bg-muted"
+                        >
+                            <span className="min-w-0 flex-1">
+                                <span className="block font-display text-lg font-semibold">
+                                    Take {c.name}’s register
+                                </span>
+                                <span className="text-sm text-muted-foreground">
+                                    Everyone starts as here; tap whoever isn’t.
+                                    It takes a minute.
+                                </span>
+                            </span>
+                            <ChevronRight className="size-5 text-muted-foreground" />
+                        </Link>
+                    ))}
 
                 {/* Teachers: their classes */}
                 {myClasses && myClasses.length > 0 && (

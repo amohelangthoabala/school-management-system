@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Parents;
 
 use App\Http\Controllers\AnnouncementController;
 use App\Http\Controllers\Assessment\ReportCardController;
+use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Fees\FeeController;
 use App\Models\Exam;
@@ -91,6 +92,7 @@ class ChildController extends Controller
             'reports' => $reports,
             'announcements' => AnnouncementController::latestFor($request->user(), $classroom ? [$classroom->id] : [], 5),
             'fees' => $this->fees($student),
+            'attendance' => AttendanceController::forChild($student, Term::where('is_current', true)->first()),
         ]);
     }
 

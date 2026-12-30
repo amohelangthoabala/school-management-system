@@ -2,6 +2,8 @@ import { Head, Link } from '@inertiajs/react';
 import { ArrowLeft, FileText, GraduationCap, UserRound } from 'lucide-react';
 import type { Announcement } from '@/components/announcements/announcement-card';
 import LatestAnnouncements from '@/components/announcements/latest-announcements';
+import ChildAttendance from '@/components/attendance/child-attendance';
+import type { ChildAttendanceData } from '@/components/attendance/child-attendance';
 import ChildFees from '@/components/fees/child-fees';
 import type { ChildFeesData } from '@/components/fees/child-fees';
 import { PageBody } from '@/components/page-header';
@@ -49,6 +51,7 @@ type Props = {
     reports: IssuedReport[];
     announcements: Announcement[];
     fees: ChildFeesData | null;
+    attendance: ChildAttendanceData | null;
 };
 
 const number = (n: number) => String(Number(n.toFixed(1)));
@@ -60,6 +63,7 @@ export default function ChildShow({
     reports,
     announcements,
     fees,
+    attendance,
 }: Props) {
     const getInitials = useInitials();
 
@@ -124,6 +128,13 @@ export default function ChildShow({
                 )}
 
                 <LatestAnnouncements announcements={announcements} />
+
+                {attendance && (
+                    <ChildAttendance
+                        attendance={attendance}
+                        firstName={child.first_name}
+                    />
+                )}
 
                 <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
                     {/* Marks */}

@@ -7,6 +7,7 @@ use App\Http\Controllers\Setup\SetupJourneyController;
 use App\Models\AcademicYear;
 use App\Models\Announcement;
 use App\Models\Application;
+use App\Models\Attendance;
 use App\Models\Classroom;
 use App\Models\ClassSubjectTeacher;
 use App\Models\Guardian;
@@ -75,6 +76,10 @@ class DashboardController extends Controller
                     'name' => $c->name,
                     'students_count' => $c->students_count,
                     'is_class_teacher' => $c->class_teacher_id === $staff->id,
+                    // Today's register, for the class teacher.
+                    'register_taken' => $c->class_teacher_id === $staff->id
+                        ? Attendance::where('classroom_id', $c->id)->whereNull('class_subject_teacher_id')->whereDate('date', today())->exists()
+                        : null,
                 ]);
         }
 

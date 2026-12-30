@@ -74,6 +74,10 @@ return [
             'name' => 'leseli_fee_reminder',
             'text' => 'Dumela {{1}}. A reminder from {{2}}: {{3}}’s school fees of {{4}} are still to pay. See how to pay on Leseli: {{5}}',
         ],
+        'absent' => [
+            'name' => 'leseli_absent',
+            'text' => 'Dumela {{1}}. {{2}} was marked absent at {{3}} today, {{4}}. If you did not know, please contact the school.',
+        ],
         'announcement' => [
             'name' => 'leseli_announcement',
             'text' => 'News from {{1}}: {{2}}. Read it on Leseli: {{3}}',
