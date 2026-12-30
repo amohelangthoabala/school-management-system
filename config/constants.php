@@ -221,6 +221,12 @@ return [
         'excused' => 'Excused',
     ],
 
+    // When a school fee is charged.
+    'fee_charged' => [
+        'term' => 'Every term',
+        'year' => 'Once a year',
+    ],
+
     'invoice_status' => [
         'pending' => 'Pending',
         'partial' => 'Partially paid',

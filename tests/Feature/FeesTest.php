@@ -85,9 +85,9 @@ class FeesTest extends TestCase
     {
         $this->actingAs($this->admin)->put(route('fees.setup.save'), [
             'fees' => [
-                ['name' => 'Tuition', 'is_optional' => false, 'amounts' => [$this->grade4->id => 1500, $this->grade7->id => 1800]],
-                ['name' => 'Sports', 'is_optional' => false, 'amounts' => [$this->grade4->id => 100, $this->grade7->id => 100]],
-                ['name' => 'Transport', 'is_optional' => true, 'amounts' => [$this->grade4->id => 400, $this->grade7->id => 400]],
+                ['name' => 'Tuition', 'charged' => 'term', 'is_optional' => false, 'amounts' => [$this->grade4->id => 1500, $this->grade7->id => 1800]],
+                ['name' => 'Sports', 'charged' => 'term', 'is_optional' => false, 'amounts' => [$this->grade4->id => 100, $this->grade7->id => 100]],
+                ['name' => 'Transport', 'charged' => 'term', 'is_optional' => true, 'amounts' => [$this->grade4->id => 400, $this->grade7->id => 400]],
             ],
             'settings' => ['mpesa' => '5800 1122', 'ecocash' => null, 'bank' => 'Standard Lesotho Bank 0123', 'due_days' => 14],
         ])->assertSessionHasNoErrors()->assertRedirect(route('fees.index'));
@@ -264,6 +264,49 @@ class FeesTest extends TestCase
         $this->post(route('fees.students.pay', $this->tumelo), ['amount' => 100, 'method' => 'cash', 'paid_on' => now()->toDateString()]);
         $this->put(route('fees.students.save', $this->tumelo), ['extras' => []]);
         $this->assertSame(2000.0, (float) $this->invoiceOf($this->tumelo)->total_amount);
+    }
+
+    public function test_year_fees_come_once_and_a_fee_can_differ_by_term(): void
+    {
+        $this->inSchool($this->school);
+        $term2 = Term::create(['academic_year_id' => $this->term->academic_year_id, 'name' => 'Term 2', 'start_date' => '2027-04-25', 'end_date' => '2027-07-10']);
+        app(CurrentSchool::class)->set(null);
+        $g4 = $this->grade4->id;
+        $g7 = $this->grade7->id;
+
+        $this->actingAs($this->admin)->put(route('fees.setup.save'), [
+            'fees' => [
+                // Term 1 costs more.
+                ['name' => 'Tuition', 'charged' => 'term', 'varies_by_term' => true, 'amounts' => [], 'term_amounts' => [
+                    $g4 => [$this->term->id => 2000, $term2->id => 1500],
+                    $g7 => [$this->term->id => 2400, $term2->id => 1800],
+                ]],
+                ['name' => 'Books', 'charged' => 'year', 'amounts' => [$g4 => 600, $g7 => 900]],
+            ],
+            'settings' => ['due_days' => 14],
+        ])->assertSessionHasNoErrors();
+
+        $this->get(route('fees.setup'))->assertInertia(fn (Assert $page) => $page
+            ->has('terms', 2)
+            ->where('fees.0.varies_by_term', true)
+            ->where("fees.0.term_amounts.{$g7}.{$term2->id}", 1800)
+            ->where('fees.1.charged', 'year'));
+
+        $this->bill();
+        $neo = $this->invoiceOf($this->neo);
+        $this->assertSame(2600.0, (float) $neo->total_amount);
+        $this->assertSame(['Tuition', 'Books (for the year)'], $neo->items()->pluck('description')->all());
+
+        // Term 2: its own tuition, and no books again.
+        $this->post(route('fees.bill'), ['term_id' => $term2->id, 'due_date' => '2027-05-09'])->assertSessionHasNoErrors();
+        $term2Bill = Invoice::withoutSchoolScope()->where('student_id', $this->neo->id)->where('term_id', $term2->id)->sole();
+        $this->assertSame(1500.0, (float) $term2Bill->total_amount);
+        $this->assertSame(['Tuition'], $term2Bill->items()->pluck('description')->all());
+
+        // A fee on bills, taken off the list, is retired, not shown again.
+        $this->put(route('fees.setup.save'), ['fees' => [['name' => 'Tuition', 'charged' => 'term', 'amounts' => [$g4 => 1500, $g7 => 1800]]], 'settings' => ['due_days' => 14]]);
+        $this->get(route('fees.setup'))->assertInertia(fn (Assert $page) => $page->has('fees', 1));
+        $this->assertNotNull(FeeCategory::withoutSchoolScope()->where('name', 'Books')->value('retired_at'));
     }
 
     public function test_only_admins_handle_fees(): void

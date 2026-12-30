@@ -17,6 +17,7 @@ class FeeStructureItem extends Model
         return [
             'amount' => 'decimal:2',
             'is_recurring' => 'boolean',
+            'term_amounts' => 'array',
         ];
     }
 

@@ -123,8 +123,9 @@ class FeeController extends Controller
             ->whereIn('id', Classroom::where('academic_year_id', $year->id)->select('grade_level_id'))
             ->orderBy('sort_order')
             ->get(['id', 'name']) : collect();
+        $terms = $year ? Term::where('academic_year_id', $year->id)->orderBy('start_date')->get(['id', 'name']) : collect();
 
-        $amounts = $year ? FeeStructureItem::query()
+        $items = $year ? FeeStructureItem::query()
             ->whereHas('feeStructure', fn ($q) => $q->where('academic_year_id', $year->id)->whereNull('term_id'))
             ->with('feeStructure:id,grade_level_id')
             ->get() : collect();
@@ -134,15 +135,23 @@ class FeeController extends Controller
         return Inertia::render('fees/setup', [
             'year' => $year?->name,
             'grades' => $grades,
-            'fees' => Fees::categories()->map(fn (FeeCategory $c) => [
-                'id' => $c->id,
-                'name' => $c->name,
-                'is_optional' => $c->is_optional,
-                'takers' => $c->is_optional ? DB::table('student_fee_extras')->where('fee_category_id', $c->id)->count() : null,
-                'amounts' => $grades->mapWithKeys(fn ($g) => [
-                    $g->id => (float) ($amounts->first(fn ($i) => $i->fee_category_id === $c->id && $i->feeStructure->grade_level_id === $g->id)?->amount ?? 0),
-                ]),
-            ]),
+            'terms' => $terms,
+            'fees' => Fees::categories()->map(function (FeeCategory $c) use ($grades, $terms, $items) {
+                $item = fn ($gradeId) => $items->first(fn ($i) => $i->fee_category_id === $c->id && $i->feeStructure->grade_level_id === $gradeId);
+
+                return [
+                    'id' => $c->id,
+                    'name' => $c->name,
+                    'charged' => $c->charged,
+                    'is_optional' => $c->is_optional,
+                    'varies_by_term' => $c->varies_by_term,
+                    'takers' => $c->is_optional ? DB::table('student_fee_extras')->where('fee_category_id', $c->id)->count() : null,
+                    'amounts' => $grades->mapWithKeys(fn ($g) => [$g->id => (float) ($item($g->id)?->amount ?? 0)]),
+                    'term_amounts' => $grades->mapWithKeys(fn ($g) => [
+                        $g->id => $terms->mapWithKeys(fn ($t) => [$t->id => (float) ($item($g->id)?->term_amounts[$t->id] ?? $item($g->id)?->amount ?? 0)]),
+                    ]),
+                ];
+            }),
             'settings' => Fees::settings($school),
         ]);
     }
@@ -156,9 +165,14 @@ class FeeController extends Controller
             'fees' => ['array', 'max:30'],
             'fees.*.id' => ['nullable', 'integer'],
             'fees.*.name' => ['required', 'string', 'max:80'],
+            'fees.*.charged' => ['required', Rule::in(array_keys(config('constants.fee_charged')))],
             'fees.*.is_optional' => ['boolean'],
+            'fees.*.varies_by_term' => ['boolean'],
             'fees.*.amounts' => ['array'],
             'fees.*.amounts.*' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
+            'fees.*.term_amounts' => ['array'],
+            'fees.*.term_amounts.*' => ['array'],
+            'fees.*.term_amounts.*.*' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
             'settings.mpesa' => ['nullable', 'string', 'max:40'],
             'settings.ecocash' => ['nullable', 'string', 'max:40'],
             'settings.bank' => ['nullable', 'string', 'max:300'],
@@ -166,22 +180,35 @@ class FeeController extends Controller
         ], [], ['fees.*.name' => 'fee name']);
 
         $grades = Classroom::where('academic_year_id', $year->id)->pluck('grade_level_id')->unique()->all();
+        $termIds = Term::where('academic_year_id', $year->id)->pluck('id')->all();
 
-        DB::transaction(function () use ($data, $year, $grades) {
+        DB::transaction(function () use ($data, $year, $grades, $termIds) {
             $keep = [];
 
             foreach (array_values($data['fees'] ?? []) as $i => $fee) {
                 $category = isset($fee['id']) ? FeeCategory::find($fee['id']) : null;
                 $category ??= new FeeCategory;
-                $category->fill(['name' => trim($fee['name']), 'is_optional' => (bool) ($fee['is_optional'] ?? false), 'sort_order' => $i])->save();
+                $varies = $fee['charged'] === 'term' && (bool) ($fee['varies_by_term'] ?? false) && $termIds !== [];
+                $category->fill([
+                    'name' => trim($fee['name']),
+                    'charged' => $fee['charged'],
+                    'is_optional' => (bool) ($fee['is_optional'] ?? false),
+                    'varies_by_term' => $varies,
+                    'sort_order' => $i,
+                    'retired_at' => null,
+                ])->save();
                 $keep[] = $category->id;
 
                 foreach ($grades as $gradeId) {
-                    $amount = round((float) ($fee['amounts'][$gradeId] ?? 0), 2);
-                    $structure = Fees::structure($year->id, $gradeId);
+                    $termAmounts = $varies
+                        ? collect($termIds)->mapWithKeys(fn ($t) => [$t => round((float) ($fee['term_amounts'][$gradeId][$t] ?? 0), 2)])->all()
+                        : null;
+
                     FeeStructureItem::updateOrCreate(
-                        ['fee_structure_id' => $structure->id, 'fee_category_id' => $category->id],
-                        ['amount' => $amount],
+                        ['fee_structure_id' => Fees::structure($year->id, $gradeId)->id, 'fee_category_id' => $category->id],
+                        // With different amounts per term, "amount" is the
+                        // first term's, for anything that needs one figure.
+                        ['amount' => $varies ? (float) (reset($termAmounts) ?: 0) : round((float) ($fee['amounts'][$gradeId] ?? 0), 2), 'term_amounts' => $termAmounts],
                     );
                 }
             }
@@ -191,7 +218,9 @@ class FeeController extends Controller
             $gone = FeeCategory::whereNotIn('id', $keep)->pluck('id');
             FeeStructureItem::whereIn('fee_category_id', $gone)->delete();
             DB::table('student_fee_extras')->whereIn('fee_category_id', $gone)->delete();
-            FeeCategory::whereIn('id', $gone)->whereNotIn('id', DB::table('invoice_items')->whereNotNull('fee_category_id')->select('fee_category_id'))->delete();
+            $onBills = DB::table('invoice_items')->whereIn('fee_category_id', $gone)->distinct()->pluck('fee_category_id');
+            FeeCategory::whereIn('id', $onBills)->update(['retired_at' => now()]);
+            FeeCategory::whereIn('id', $gone->diff($onBills))->delete();
         });
 
         $school = School::findOrFail($this->schoolId());
@@ -303,7 +332,7 @@ class FeeController extends Controller
                 'discount_reason' => $student->fee_discount_reason,
             ],
             'account' => self::account($family),
-            'optionalFees' => FeeCategory::where('is_optional', true)->orderBy('sort_order')->get(['id', 'name']),
+            'optionalFees' => FeeCategory::where('is_optional', true)->whereNull('retired_at')->orderBy('sort_order')->get(['id', 'name']),
             'contact' => ($contact = Fees::contact($student)) ? ['name' => $contact->name, 'phone' => PhoneNumber::display($contact->phone)] : null,
             'settings' => Fees::settings($school),
         ]);
@@ -340,7 +369,7 @@ class FeeController extends Controller
             DB::transaction(function () use ($invoice, $student, $grade, $term) {
                 $invoice->items()->delete();
 
-                foreach (Fees::linesFor($student, $grade, $term->academic_year_id) as $line) {
+                foreach (Fees::linesFor($student, $grade, $term, $invoice->id) as $line) {
                     $invoice->items()->create($line);
                 }
 

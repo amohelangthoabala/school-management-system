@@ -4,7 +4,9 @@ namespace App\Support;
 
 use App\Models\FeeCategory;
 use App\Models\FeeStructure;
+use App\Models\FeeStructureItem;
 use App\Models\Invoice;
+use App\Models\InvoiceItem;
 use App\Models\Payment;
 use App\Models\PaymentAllocation;
 use App\Models\School;
@@ -62,15 +64,16 @@ class Fees
     }
 
     /**
-     * What a learner pays for a term: their grade's fees, the extras they
-     * take, less their discount.
+     * What a learner pays for a term: their grade's term fees (this term's
+     * amount where it differs by term), the year's fees on their first bill
+     * of the year, the extras they take, less their discount.
      *
      * @return list<array{fee_category_id: int|null, fee_structure_item_id: int|null, description: string, amount: float}>
      */
-    public static function linesFor(Student $student, int $gradeLevelId, int $yearId): array
+    public static function linesFor(Student $student, int $gradeLevelId, Term $term, ?int $exceptInvoiceId = null): array
     {
         $structure = FeeStructure::query()
-            ->where('academic_year_id', $yearId)
+            ->where('academic_year_id', $term->academic_year_id)
             ->where('grade_level_id', $gradeLevelId)
             ->whereNull('term_id')
             ->with('items.feeCategory')
@@ -82,15 +85,34 @@ class Fees
 
         $extras = $student->feeExtras()->pluck('fee_categories.id')->all();
 
+        // Year fees already on a bill this year aren't charged again.
+        $billedThisYear = InvoiceItem::query()
+            ->whereNotNull('fee_category_id')
+            ->whereHas('invoice', fn ($q) => $q
+                ->where('student_id', $student->id)
+                ->where('academic_year_id', $term->academic_year_id)
+                ->where('status', '!=', 'cancelled')
+                ->when($exceptInvoiceId, fn ($q, $id) => $q->whereKeyNot($id)))
+            ->pluck('fee_category_id')
+            ->all();
+
         $lines = $structure->items
-            ->filter(fn ($item) => (float) $item->amount > 0 && $item->feeCategory !== null)
+            ->filter(fn ($item) => $item->feeCategory !== null)
             ->filter(fn ($item) => ! $item->feeCategory->is_optional || in_array($item->fee_category_id, $extras, true))
-            ->sortBy(fn ($item) => [$item->feeCategory->is_optional, $item->feeCategory->sort_order, $item->feeCategory->id])
+            ->filter(fn ($item) => $item->feeCategory->charged !== 'year' || ! in_array($item->fee_category_id, $billedThisYear, true))
             ->map(fn ($item) => [
-                'fee_category_id' => $item->fee_category_id,
-                'fee_structure_item_id' => $item->id,
-                'description' => $item->feeCategory->name,
-                'amount' => (float) $item->amount,
+                'item' => $item,
+                'amount' => self::amountFor($item, $term),
+            ])
+            ->filter(fn ($line) => $line['amount'] > 0)
+            ->sortBy(fn ($line) => [$line['item']->feeCategory->charged === 'year', $line['item']->feeCategory->is_optional, $line['item']->feeCategory->sort_order, $line['item']->feeCategory->id])
+            ->map(fn ($line) => [
+                'fee_category_id' => $line['item']->fee_category_id,
+                'fee_structure_item_id' => $line['item']->id,
+                'description' => $line['item']->feeCategory->charged === 'year'
+                    ? __(':fee (for the year)', ['fee' => $line['item']->feeCategory->name])
+                    : $line['item']->feeCategory->name,
+                'amount' => $line['amount'],
             ])
             ->values()
             ->all();
@@ -108,6 +130,19 @@ class Fees
         }
 
         return $lines;
+    }
+
+    /**
+     * A fee's amount for a term: the term's own amount where it differs by
+     * term, otherwise the one amount.
+     */
+    public static function amountFor(FeeStructureItem $item, Term $term): float
+    {
+        if ($item->feeCategory?->varies_by_term && $item->feeCategory->charged === 'term') {
+            return round((float) ($item->term_amounts[$term->id] ?? $item->term_amounts[(string) $term->id] ?? 0), 2);
+        }
+
+        return round((float) $item->amount, 2);
     }
 
     public static function discount(Student $student, float $total): float
@@ -152,7 +187,7 @@ class Fees
         return self::enrolled($term)
             ->reject(fn (StudentEnrollment $e) => in_array($e->student_id, $billed, true))
             ->map(function (StudentEnrollment $e) use ($term, $dueDate, $staffId) {
-                $lines = self::linesFor($e->student, $e->classroom->grade_level_id, $term->academic_year_id);
+                $lines = self::linesFor($e->student, $e->classroom->grade_level_id, $term);
 
                 if ($lines === [] || array_sum(array_column($lines, 'amount')) <= 0) {
                     return null;
@@ -325,6 +360,6 @@ class Fees
      */
     public static function categories(): Collection
     {
-        return FeeCategory::query()->orderBy('is_optional')->orderBy('sort_order')->orderBy('id')->get();
+        return FeeCategory::query()->whereNull('retired_at')->orderBy('sort_order')->orderBy('id')->get();
     }
 }

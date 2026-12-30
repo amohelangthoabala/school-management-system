@@ -15,6 +15,8 @@ class FeeCategory extends Model
     {
         return [
             'is_optional' => 'boolean',
+            'varies_by_term' => 'boolean',
+            'retired_at' => 'datetime',
         ];
     }
 }
